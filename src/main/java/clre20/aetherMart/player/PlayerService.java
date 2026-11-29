@@ -68,7 +68,7 @@ public final class PlayerService {
                 }
             }
         }
-        try (PreparedStatement ps = c.prepareStatement("SELECT until, reason FROM penalties WHERE player=?")) {
+        try (PreparedStatement ps = c.prepareStatement("SELECT `until`, reason FROM penalties WHERE player=?")) {
             ps.setString(1, u);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -221,7 +221,7 @@ public final class PlayerService {
             d.banReason = reason;
         }
         db.execute(c -> {
-            try (PreparedStatement ps = c.prepareStatement("INSERT INTO penalties(player,name,until,reason) VALUES(?,?,?,?) ON CONFLICT(player) DO UPDATE SET name=excluded.name, until=MAX(until, excluded.until), reason=excluded.reason")) {
+            try (PreparedStatement ps = c.prepareStatement("INSERT INTO penalties(player,name,`until`,reason) VALUES(?,?,?,?) ON CONFLICT(player) DO UPDATE SET name=excluded.name, `until`=MAX(`until`, excluded.`until`), reason=excluded.reason")) {
                 ps.setString(1, id.toString());
                 ps.setString(2, name);
                 ps.setLong(3, until);
@@ -286,7 +286,7 @@ public final class PlayerService {
     }
 
     private static void ensurePenaltyRow(Connection c, UUID id, String name) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO penalties(player,name,until,reason) VALUES(?,?,0,'') ON CONFLICT(player) DO UPDATE SET name=excluded.name")) {
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO penalties(player,name,`until`,reason) VALUES(?,?,0,'') ON CONFLICT(player) DO UPDATE SET name=excluded.name")) {
             ps.setString(1, id.toString());
             ps.setString(2, name);
             ps.executeUpdate();
@@ -326,7 +326,7 @@ public final class PlayerService {
                     }
                 }
             }
-            try (PreparedStatement ps = c.prepareStatement("SELECT player, name, until, reason FROM penalties ORDER BY until DESC")) {
+            try (PreparedStatement ps = c.prepareStatement("SELECT player, name, `until`, reason FROM penalties ORDER BY `until` DESC")) {
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
                         UUID u = UUID.fromString(rs.getString(1));

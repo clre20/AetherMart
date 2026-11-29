@@ -23,7 +23,7 @@ public final class MetaStore {
 
     public void load() throws Exception {
         db.call(c -> {
-            try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT key, value FROM meta")) {
+            try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT `key`, `value` FROM meta")) {
                 while (rs.next()) {
                     values.put(rs.getString(1), rs.getString(2));
                 }
@@ -47,7 +47,7 @@ public final class MetaStore {
     public void set(String key, String value) {
         values.put(key, value);
         db.execute(c -> {
-            try (PreparedStatement ps = c.prepareStatement("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")) {
+            try (PreparedStatement ps = c.prepareStatement("INSERT INTO meta(`key`,`value`) VALUES(?,?) ON CONFLICT(`key`) DO UPDATE SET `value`=excluded.`value`")) {
                 ps.setString(1, key);
                 ps.setString(2, value);
                 ps.executeUpdate();

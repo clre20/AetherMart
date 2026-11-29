@@ -160,7 +160,7 @@ public final class AuctionService {
                 }
             }
         }
-        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT auction_id, bidder, bidder_name, amount, time FROM bids ORDER BY rowid")) {
+        try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT auction_id, bidder, bidder_name, amount, time FROM bids ORDER BY {rowid}")) {
             while (rs.next()) {
                 Auction a = map.get(rs.getLong(1));
                 if (a != null) {

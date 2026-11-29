@@ -99,7 +99,10 @@ public final class AetherMart extends JavaPlugin {
             activity.configure(config.zone, config.logMaxFileBytes, config.logRetentionDays, config.logMaxTotalBytes);
             activity.start();
 
-            db = new Database(new File(getDataFolder(), "data.db"), getLogger());
+            // database：sqlite（預設，data.db）或 mysql
+            db = new Database(this, clre20.aetherMart.data.SqlStore.Settings.load(this,
+                    org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new File(getDataFolder(), "config.yml"))
+                            .getConfigurationSection("database"), "data.db", "aethermart_"));
             db.open();
             meta = new MetaStore(db);
             meta.load();

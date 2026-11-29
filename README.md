@@ -37,6 +37,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
 - **交易結果畫面**：購買、出價、上架成功後切到結果畫面，顯示支付金額、餘額、物品去向，不用在聊天室找訊息。
 - **全方位紀錄**：所有交易、管理操作、Discord 傳送結果都寫入 `logs/` 下的 .log，依天數或大小自動壓縮，並依保留天數與總大小清理。
 - **多語言**：`config.yml` 的 `language` 可選 `zh_tw`、`zh_cn`、`en_us`；換語言後重載，舊的 `messages.yml`、`pdf.yml` 會自動備份並以新語言重建。
+- **資料庫**：預設 SQLite（`data.db`），可在 `config.yml` 的 `database` 改用 MySQL；換類型後啟動時會先升級舊資料庫，再自動把資料搬過去（新的是空的才搬，舊資料保留當備份）。
 - **設定檔自動補齊**：啟動與重載時自動補上缺少的項目，保留你原本的值與註解；改版時，你沒改過的訊息會自動換成新版文字。
 - **介面簽署**：所有介面都使用自訂 `InventoryHolder`（`getPlugin()`、`getMenuId()`）並在物品寫入 PDC `aethermart:gui`，方便其他插件（例如 Item-lock）辨識。
 - **集中版本檢查**：若有安裝 [HttpHub](https://github.com/clre20/HttpHub)，自動向 HttpHub 登記集中更新檢查，由單例虛擬執行緒統一處理並記錄稽核日誌；未安裝時自動降級為獨立檢查。

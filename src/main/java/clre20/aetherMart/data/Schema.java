@@ -1,67 +1,70 @@
 package clre20.aetherMart.data;
 
-import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.util.List;
 
-/** 資料表。 */
+/** 資料表（SQLite／MySQL 共用；型別代號見 SqlStore）。MySQL 的長文字不能有預設值、不能直接建索引，這些欄位用 {key}（VARCHAR）。 */
 final class Schema {
+
+    /** 搬移順序。 */
+    static final List<String> TABLES = List.of("auctions", "bids", "claims", "trades", "purchase_counts", "penalties",
+            "debts", "settings", "notify_queue", "daily_receipts", "banned_items", "meta");
 
     private Schema() {
     }
 
-    static void create(Connection c) throws SQLException {
-        try (Statement st = c.createStatement()) {
+    static void create(SqlStore st) throws SQLException {
+        {
             st.execute("""
                     CREATE TABLE IF NOT EXISTS auctions (
-                      id INTEGER PRIMARY KEY,
-                      seller TEXT NOT NULL, seller_name TEXT NOT NULL,
-                      mode TEXT NOT NULL, currency TEXT NOT NULL, price TEXT NOT NULL,
-                      items BLOB NOT NULL, created INTEGER NOT NULL, ends INTEGER NOT NULL,
-                      phase TEXT NOT NULL, knock INTEGER NOT NULL DEFAULT 0, next_knock INTEGER NOT NULL DEFAULT 0,
-                      receipt TEXT NOT NULL DEFAULT '')""");
-            st.execute("""
-                    CREATE TABLE IF NOT EXISTS bids (
-                      auction_id INTEGER NOT NULL, bidder TEXT NOT NULL, bidder_name TEXT NOT NULL,
-                      amount TEXT NOT NULL, time INTEGER NOT NULL)""");
-            st.execute("CREATE INDEX IF NOT EXISTS bids_auction ON bids(auction_id)");
+                      id {id},
+                      seller {key} NOT NULL, seller_name {key} NOT NULL,
+                      mode {key} NOT NULL, currency {key} NOT NULL, price {key} NOT NULL,
+                      items {blob} NOT NULL, created {int} NOT NULL, ends {int} NOT NULL,
+                      phase {key} NOT NULL, knock {int} NOT NULL DEFAULT 0, next_knock {int} NOT NULL DEFAULT 0,
+                      receipt {key} NOT NULL DEFAULT '')""");
+            // bids 沒有主鍵；MySQL 沒有 rowid，另外加自動編號（依出價順序排序用）
+            st.execute("CREATE TABLE IF NOT EXISTS bids (" + (st.mysql() ? "id {id}, " : "")
+                    + "auction_id {int} NOT NULL, bidder {key} NOT NULL, bidder_name {key} NOT NULL, "
+                    + "amount {key} NOT NULL, `time` {int} NOT NULL)");
+            st.createIndex("bids_auction", "bids", "auction_id", false);
             st.execute("""
                     CREATE TABLE IF NOT EXISTS claims (
-                      id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, kind TEXT NOT NULL,
-                      items BLOB, currency TEXT, amount TEXT, source TEXT NOT NULL, created INTEGER NOT NULL)""");
-            st.execute("CREATE INDEX IF NOT EXISTS claims_owner ON claims(owner)");
+                      id {id}, owner {key} NOT NULL, kind {key} NOT NULL,
+                      items {blob}, currency {key}, amount {key}, source {key} NOT NULL, created {int} NOT NULL)""");
+            st.createIndex("claims_owner", "claims", "owner", false);
             st.execute("""
                     CREATE TABLE IF NOT EXISTS trades (
-                      id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, type TEXT NOT NULL,
-                      actor TEXT, actor_name TEXT, other TEXT, other_name TEXT,
-                      currency TEXT, amount TEXT, tax TEXT, summary TEXT, auction_id INTEGER, receipt TEXT)""");
-            st.execute("CREATE INDEX IF NOT EXISTS trades_time ON trades(time)");
-            st.execute("CREATE INDEX IF NOT EXISTS trades_actor ON trades(actor)");
-            st.execute("CREATE INDEX IF NOT EXISTS trades_other ON trades(other)");
+                      id {id}, time {int} NOT NULL, type {key} NOT NULL,
+                      actor {key}, actor_name {key}, other {key}, other_name {key},
+                      currency {key}, amount {key}, tax {key}, summary {text}, auction_id {int}, receipt {key})""");
+            st.createIndex("trades_time", "trades", "`time`", false);
+            st.createIndex("trades_actor", "trades", "actor", false);
+            st.createIndex("trades_other", "trades", "other", false);
             st.execute("""
                     CREATE TABLE IF NOT EXISTS purchase_counts (
-                      player TEXT NOT NULL, product TEXT NOT NULL, period TEXT NOT NULL, count INTEGER NOT NULL,
+                      player {key} NOT NULL, product {key} NOT NULL, period {key} NOT NULL, count {int} NOT NULL,
                       PRIMARY KEY (player, product, period))""");
             st.execute("""
                     CREATE TABLE IF NOT EXISTS penalties (
-                      player TEXT PRIMARY KEY, name TEXT NOT NULL, until INTEGER NOT NULL, reason TEXT)""");
+                      player {key} PRIMARY KEY, name {key} NOT NULL, `until` {int} NOT NULL, reason {text})""");
             st.execute("""
                     CREATE TABLE IF NOT EXISTS debts (
-                      player TEXT NOT NULL, currency TEXT NOT NULL, amount TEXT NOT NULL,
+                      player {key} NOT NULL, currency {key} NOT NULL, amount {key} NOT NULL,
                       PRIMARY KEY (player, currency))""");
-            st.execute("CREATE TABLE IF NOT EXISTS settings (player TEXT PRIMARY KEY, flags INTEGER NOT NULL)");
+            st.execute("CREATE TABLE IF NOT EXISTS settings (player {key} PRIMARY KEY, flags {int} NOT NULL)");
             st.execute("""
                     CREATE TABLE IF NOT EXISTS notify_queue (
-                      id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, target TEXT NOT NULL,
-                      player TEXT, kind TEXT NOT NULL, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)""");
+                      id {id}, created {int} NOT NULL, target {key} NOT NULL,
+                      player {key}, kind {key} NOT NULL, payload {text} NOT NULL, attempts {int} NOT NULL DEFAULT 0)""");
             st.execute("""
                     CREATE TABLE IF NOT EXISTS daily_receipts (
-                      id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL, player TEXT NOT NULL,
-                      player_name TEXT NOT NULL, flag INTEGER NOT NULL, payload TEXT NOT NULL)""");
-            st.execute("CREATE INDEX IF NOT EXISTS daily_receipts_player ON daily_receipts(player, time)");
-            st.execute("CREATE INDEX IF NOT EXISTS daily_receipts_time ON daily_receipts(time)");
-            st.execute("CREATE TABLE IF NOT EXISTS banned_items (id INTEGER PRIMARY KEY AUTOINCREMENT, material TEXT NOT NULL, item BLOB NOT NULL)");
-            st.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+                      id {id}, time {int} NOT NULL, player {key} NOT NULL,
+                      player_name {key} NOT NULL, flag {int} NOT NULL, payload {text} NOT NULL)""");
+            st.createIndex("daily_receipts_player", "daily_receipts", "player, `time`", false);
+            st.createIndex("daily_receipts_time", "daily_receipts", "`time`", false);
+            st.execute("CREATE TABLE IF NOT EXISTS banned_items (id {id}, material {key} NOT NULL, item {blob} NOT NULL)");
+            st.execute("CREATE TABLE IF NOT EXISTS meta (`key` {key} PRIMARY KEY, `value` {text} NOT NULL)");
         }
     }
 }

@@ -1,10 +1,9 @@
 package clre20.aetherMart.data;
 
-import java.io.File;
+import org.bukkit.plugin.java.JavaPlugin;
+
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -14,7 +13,10 @@ import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** SQLite：單一資料庫執行緒、單一連線，所有讀寫依序執行。主執行緒不碰資料庫。 */
+/**
+ * SQLite（預設）或 MySQL：單一資料庫執行緒、單一連線，所有讀寫依序執行。主執行緒不碰資料庫。
+ * 換資料庫類型時，啟動會先升級舊資料庫，再把資料搬到新的資料庫。
+ */
 public final class Database {
 
     @FunctionalInterface
@@ -27,36 +29,37 @@ public final class Database {
         void run(Connection c) throws SQLException;
     }
 
-    private final File file;
+    private final JavaPlugin plugin;
+    private final SqlStore.Settings settings;
     private final Logger logger;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "AetherMart-DB");
         t.setDaemon(true);
         return t;
     });
-    private Connection connection;
+    /** 只在資料庫執行緒使用。 */
+    private SqlStore sql;
 
-    public Database(File file, Logger logger) {
-        this.file = file;
-        this.logger = logger;
+    public Database(JavaPlugin plugin, SqlStore.Settings settings) {
+        this.plugin = plugin;
+        this.settings = settings;
+        this.logger = plugin.getLogger();
     }
 
+    /** 開啟（換資料庫類型時會先升級舊資料庫再搬移，可能較久）。 */
     public void open() throws Exception {
-        call(c -> null, 30);
+        call(c -> null, 600);
     }
 
+    /** 目前的連線：第一次開啟時建立與升級資料表；MySQL 斷線時自動重連。送出的 SQL 會自動轉成對應資料庫的寫法。 */
     private Connection conn() throws SQLException {
-        if (connection == null || connection.isClosed()) {
-            connection = DriverManager.getConnection("jdbc:sqlite:" + file.getAbsolutePath());
-            try (Statement st = connection.createStatement()) {
-                st.execute("PRAGMA busy_timeout=5000");
-                st.execute("PRAGMA journal_mode=WAL");
-                st.execute("PRAGMA synchronous=NORMAL");
-                st.execute("PRAGMA foreign_keys=ON");
-            }
-            Schema.create(connection);
+        if (sql == null) {
+            sql = SqlStore.openAndMigrate(plugin, settings, Schema.TABLES, Schema::create);
+            sql.sqlite("PRAGMA journal_mode=WAL");
+            sql.sqlite("PRAGMA synchronous=NORMAL");
+            sql.sqlite("PRAGMA foreign_keys=ON");
         }
-        return connection;
+        return sql.connection();
     }
 
     public <T> CompletableFuture<T> submit(SqlFunction<T> fn) {
@@ -114,7 +117,7 @@ public final class Database {
     public void close() {
         try {
             submit(c -> {
-                c.close();
+                sql.close();
                 return null;
             }).get(60, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
