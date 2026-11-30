@@ -209,16 +209,20 @@ public final class YamlFiles {
         }
     }
 
-    public static void write(JavaPlugin plugin, File file, String content) {
+    /** @return 是否寫入成功 */
+    public static boolean write(JavaPlugin plugin, File file, String content) {
         try {
             Path tmp = file.toPath().resolveSibling(file.getName() + ".tmp");
             Files.writeString(tmp, content, StandardCharsets.UTF_8);
             Files.move(tmp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return true;
         } catch (IOException e) {
             try {
                 Files.writeString(file.toPath(), content, StandardCharsets.UTF_8);
+                return true;
             } catch (IOException ex) {
                 plugin.getLogger().log(Level.WARNING, ConsoleText.t("write-failed", "file", file.getName()), ex);
+                return false;
             }
         }
     }

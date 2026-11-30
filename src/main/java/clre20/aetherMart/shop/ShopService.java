@@ -102,7 +102,12 @@ public final class ShopService {
         }
         dirty = false;
         String content = store.serialize(categories, i -> i.getType().name() + " " + plugin.names().name(i));
-        plugin.worker().execute(() -> store.write(content));
+        plugin.worker().execute(() -> {
+            if (!store.write(content) && plugin.isEnabled()) {
+                // 寫入失敗：重新標記，下次定時存檔再寫
+                org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> dirty = true);
+            }
+        });
     }
 
     /** 關服時同步寫入。 */

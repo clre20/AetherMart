@@ -151,11 +151,12 @@ public final class ShopStore {
         return y.saveToString();
     }
 
-    public void write(String content) {
+    /** @return 是否寫入成功 */
+    public boolean write(String content) {
         try {
             Files.createDirectories(file.getParentFile().toPath());
         } catch (IOException ignored) {
         }
-        YamlFiles.write(plugin, file, content);
+        return YamlFiles.write(plugin, file, content);
     }
 }
