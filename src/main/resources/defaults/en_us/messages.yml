@@ -36,6 +36,14 @@ startup:
     - "Currency \"{currency}\" ({id}) is unavailable: ExcellentEconomy is missing, or the currency ID in config.yml does not exist."
     - "Check that ExcellentEconomy is installed and that currencies.{id}.id matches an ExcellentEconomy currency ID. Until then, related trades are paused."
 
+database:
+  db-migrate-start: "Database changed from {from} to {to}; upgrading the old database ({source}) and copying data..."
+  db-migrate-open-failed: "Cannot open the old database ({source}): {reason}. Fix the connection settings or set database.type back to {from}"
+  db-state-failed: "Cannot write database-state.yml: {reason}"
+  db-migrate-skip: "Table {table} in the new database already has {count} rows; skipped to avoid duplicates"
+  db-migrate-failed: "Failed to copy {table}: {reason}"
+  db-migrate-done: "Copied {table}: {count} rows"
+
 reason:
   no-permission: "No permission"
   loading: "Loading your data, please wait"

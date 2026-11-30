@@ -54,6 +54,16 @@ public final class Database {
     /** 目前的連線：第一次開啟時建立與升級資料表；MySQL 斷線時自動重連。送出的 SQL 會自動轉成對應資料庫的寫法。 */
     private Connection conn() throws SQLException {
         if (sql == null) {
+            // 搬移資料庫時的後台訊息用 messages.yml 的 database.*
+            if (plugin instanceof clre20.aetherMart.AetherMart am) {
+                SqlStore.setText((key, vars) -> {
+                    java.util.Map<String, String> map = new java.util.HashMap<>();
+                    for (int i = 0; i + 1 < vars.length; i += 2) {
+                        map.put(String.valueOf(vars[i]), String.valueOf(vars[i + 1]));
+                    }
+                    return am.messages().plain("database." + key, map);
+                });
+            }
             sql = SqlStore.openAndMigrate(plugin, settings, Schema.TABLES, Schema::create);
             sql.sqlite("PRAGMA journal_mode=WAL");
             sql.sqlite("PRAGMA synchronous=NORMAL");

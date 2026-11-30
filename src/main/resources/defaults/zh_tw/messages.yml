@@ -36,6 +36,14 @@ startup:
     - "幣別「{currency}」（{id}）無法使用：找不到 ExcellentEconomy，或 config.yml 填的貨幣 ID 不存在。"
     - "請確認已安裝 ExcellentEconomy，並檢查 currencies.{id}.id 是否和 ExcellentEconomy 的貨幣 ID 相同；在那之前相關交易會暫停。"
 
+database:
+  db-migrate-start: "資料庫從 {from} 改成 {to}，正在升級舊資料庫（{source}）並搬移資料…"
+  db-migrate-open-failed: "無法開啟舊資料庫（{source}）：{reason}。請修正連線設定，或把 database.type 改回 {from}"
+  db-state-failed: "無法寫入 database-state.yml：{reason}"
+  db-migrate-skip: "新資料庫的 {table} 已有 {count} 筆資料，不搬移（避免重複）"
+  db-migrate-failed: "搬移 {table} 失敗：{reason}"
+  db-migrate-done: "已搬移 {table}：{count} 筆"
+
 reason:
   no-permission: "沒有權限"
   loading: "資料載入中，請稍候"
