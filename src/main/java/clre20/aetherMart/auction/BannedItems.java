@@ -60,7 +60,7 @@ public final class BannedItems {
                         i.setAmount(1);
                         out.add(new Entry(rs.getLong(1), i));
                     } catch (RuntimeException e) {
-                        logger.warning("Skipped unreadable banned item #" + rs.getLong(1));
+                        logger.warning(clre20.aetherMart.config.ConsoleText.t("banned-unreadable", "id", rs.getLong(1)));
                     }
                 }
             }

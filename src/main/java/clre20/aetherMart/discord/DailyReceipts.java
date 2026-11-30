@@ -129,7 +129,7 @@ public final class DailyReceipts {
         }).whenComplete((people, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
             try {
                 if (err != null) {
-                    plugin.getLogger().warning("Daily receipts query failed: " + err);
+                    plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("daily-receipts-failed", "reason", err));
                     return;
                 }
                 for (Map.Entry<String, String> e : people.entrySet()) {
@@ -161,7 +161,7 @@ public final class DailyReceipts {
                                 out.add(new Row(rs.getInt(2), r));
                             }
                         } catch (RuntimeException e) {
-                            plugin.getLogger().warning("Dropped unreadable daily receipt #" + rs.getLong(1));
+                            plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("daily-receipt-unreadable", "id", rs.getLong(1)));
                         }
                     }
                 }

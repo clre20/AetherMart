@@ -156,7 +156,7 @@ public final class AuctionService {
                     a.nextKnockAt = rs.getLong("next_knock");
                     map.put(id, a);
                 } catch (RuntimeException e) {
-                    plugin.getLogger().warning("Skipped unreadable auction #" + id + ": " + e.getMessage());
+                    plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("auction-unreadable", "id", id, "reason", e.getMessage()));
                 }
             }
         }
@@ -973,7 +973,7 @@ public final class AuctionService {
                 try {
                     r.run();
                 } catch (RuntimeException e) {
-                    plugin.getLogger().warning("Auction shutdown task failed: " + e);
+                    plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("auction-shutdown-failed", "reason", e));
                 }
             }
             if (!ran && pending.isEmpty()) {

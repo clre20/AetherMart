@@ -30,7 +30,7 @@ public final class VaultProvider implements CurrencyProvider {
         long now = System.currentTimeMillis();
         if (now - lastWarn > 60_000L) {
             lastWarn = now;
-            logger.warning("Vault economy error during " + op + ": " + t);
+            logger.warning(clre20.aetherMart.config.ConsoleText.t("vault-error", "action", op, "reason", t));
         }
     }
 

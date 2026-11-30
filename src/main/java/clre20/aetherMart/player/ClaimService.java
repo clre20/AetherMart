@@ -83,7 +83,7 @@ public final class ClaimService {
                         }
                         out.add(new ClaimEntry(rs.getLong(1), owner, kind, new ArrayList<>(items), rs.getString(4), amount, src, rs.getLong(7)));
                     } catch (RuntimeException e) {
-                        plugin.getLogger().warning("Skipped unreadable claim #" + rs.getLong(1) + ": " + e.getMessage());
+                        plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("claim-unreadable", "id", rs.getLong(1), "reason", e.getMessage()));
                     }
                 }
             }

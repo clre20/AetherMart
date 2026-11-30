@@ -81,7 +81,7 @@ public final class Notifier {
                         n.attempts = rs.getInt(3);
                         out.add(n);
                     } catch (RuntimeException e) {
-                        plugin.getLogger().warning("Dropped unreadable notice #" + rs.getLong(1));
+                        plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("notice-unreadable", "id", rs.getLong(1)));
                     }
                 }
             }
@@ -162,7 +162,7 @@ public final class Notifier {
                 byte[] data = plugin.renderer().receipt(receipt, gen);
                 java.nio.file.Files.write(new java.io.File(dir, receipt.kind + "-" + receipt.number + ".pdf").toPath(), data);
             } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "debug receipt failed", e);
+                plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("debug-receipt-failed"), e);
             }
         });
     }
@@ -233,7 +233,7 @@ public final class Notifier {
         try {
             tick();
         } catch (Throwable t) {
-            plugin.getLogger().log(Level.WARNING, "Discord sender error", t);
+            plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("discord-send-error"), t);
         }
     }
 
@@ -430,7 +430,7 @@ public final class Notifier {
         try {
             receiptTick();
         } catch (Throwable t) {
-            plugin.getLogger().log(Level.WARNING, "Discord receipt sender error", t);
+            plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("discord-receipt-error"), t);
         }
     }
 

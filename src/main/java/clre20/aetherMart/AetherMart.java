@@ -80,6 +80,7 @@ public final class AetherMart extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        clre20.aetherMart.config.ConsoleText.init(this, messages);
         getDataFolder().mkdirs();
         worker = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "AetherMart-Worker");
@@ -136,7 +137,7 @@ public final class AetherMart extends JavaPlugin {
             auctions.load();
             daily = new DailyReport(this);
         } catch (Exception e) {
-            getLogger().log(Level.SEVERE, "AetherMart could not start", e);
+            getLogger().log(Level.SEVERE, clre20.aetherMart.config.ConsoleText.t("start-failed"), e);
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
@@ -241,7 +242,7 @@ public final class AetherMart extends JavaPlugin {
                 try {
                     t.tick();
                 } catch (RuntimeException e) {
-                    getLogger().log(Level.WARNING, "Menu refresh failed", e);
+                    getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("menu-refresh-failed"), e);
                 }
             }
         }

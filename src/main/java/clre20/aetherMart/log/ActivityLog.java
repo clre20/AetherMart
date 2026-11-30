@@ -82,7 +82,7 @@ public final class ActivityLog {
         try {
             flush();
         } catch (Throwable t) {
-            logger.log(Level.WARNING, "Cannot write activity log", t);
+            logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("activity-write-failed"), t);
         }
     }
 
@@ -148,7 +148,7 @@ public final class ActivityLog {
         try (InputStream in = Files.newInputStream(p); OutputStream out = new GZIPOutputStream(Files.newOutputStream(gz))) {
             in.transferTo(out);
         } catch (IOException e) {
-            logger.log(Level.WARNING, "Cannot compress " + p.getFileName(), e);
+            logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("activity-compress-failed", "file", p.getFileName()), e);
             return;
         }
         try {
@@ -161,7 +161,7 @@ public final class ActivityLog {
         try {
             cleanup();
         } catch (Throwable t) {
-            logger.log(Level.WARNING, "Cannot clean activity logs", t);
+            logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("activity-clean-failed"), t);
         }
     }
 
@@ -212,7 +212,7 @@ public final class ActivityLog {
         try {
             flush();
         } catch (IOException e) {
-            logger.log(Level.WARNING, "Cannot write activity log", e);
+            logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("activity-write-failed"), e);
         }
     }
 }

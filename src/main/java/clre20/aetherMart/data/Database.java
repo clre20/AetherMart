@@ -79,7 +79,7 @@ public final class Database {
                 try {
                     f.complete(fn.apply(conn()));
                 } catch (Throwable t) {
-                    logger.log(Level.WARNING, "Database error", t);
+                    logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("db-error"), t);
                     f.completeExceptionally(t);
                 }
             });
@@ -133,7 +133,7 @@ public final class Database {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException | TimeoutException e) {
-            logger.log(Level.WARNING, "Database did not close cleanly", e);
+            logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("db-close-failed"), e);
         }
         executor.shutdown();
         try {

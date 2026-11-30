@@ -68,7 +68,7 @@ public final class VaultBankProvider implements CurrencyProvider {
             api = null;
             if (!warned) {
                 warned = true;
-                logger.warning("VaultBank API not compatible: " + e);
+                logger.warning(clre20.aetherMart.config.ConsoleText.t("api-incompatible", "plugin", "VaultBank", "reason", e));
             }
         }
     }

@@ -64,10 +64,11 @@ public final class MainConfig {
             case "zh_cn", "en_us" -> lang;
             default -> "zh_tw";
         };
+        ConsoleText.useLanguage(plugin, language);
         try {
             zone = ZoneId.of(c.getString("timezone", "Asia/Taipei"));
         } catch (DateTimeException e) {
-            plugin.getLogger().warning("Invalid timezone, using Asia/Taipei");
+            plugin.getLogger().warning(ConsoleText.t("timezone-invalid"));
             zone = ZoneId.of("Asia/Taipei");
         }
         maxAmount = positive(c.getString("max-amount", "1000000000"), new BigDecimal("1000000000"));
@@ -78,7 +79,7 @@ public final class MainConfig {
         if (cs != null) {
             for (String id : cs.getKeys(false)) {
                 if (!id.matches("[a-z0-9_-]{1,32}")) {
-                    plugin.getLogger().warning("Currency id '" + id + "' is invalid (use a-z 0-9 _ -), skipped");
+                    plugin.getLogger().warning(ConsoleText.t("currency-id-invalid", "id", id));
                     continue;
                 }
                 ConfigurationSection s = cs.getConfigurationSection(id);
@@ -87,7 +88,7 @@ public final class MainConfig {
                 }
                 String type = s.getString("type", "vault").toLowerCase(Locale.ROOT);
                 if (!type.equals("vault") && !type.equals("excellenteconomy") && !type.equals("vaultbank")) {
-                    plugin.getLogger().warning("Currency '" + id + "' has unknown type " + type + ", skipped");
+                    plugin.getLogger().warning(ConsoleText.t("currency-type-unknown", "id", id, "type", type));
                     continue;
                 }
                 boolean def = s.getBoolean("default", false) && !hasDefault;

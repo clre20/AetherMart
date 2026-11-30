@@ -72,7 +72,7 @@ public final class ItemNames {
                 }
                 table = parse(Files.newInputStream(file));
             } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "Cannot load " + language + " item names, using English: " + e.getMessage());
+                plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("item-names-failed", "language", language, "reason", e.getMessage()));
                 table = english;
             }
         });
@@ -147,7 +147,7 @@ public final class ItemNames {
         Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
         Files.write(tmp, data);
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-        plugin.getLogger().info("Downloaded " + language + " item names for " + version);
+        plugin.getLogger().info(clre20.aetherMart.config.ConsoleText.t("item-names-downloaded", "language", language, "version", version));
     }
 
     private static JsonObject json(HttpClient http, String url) throws Exception {

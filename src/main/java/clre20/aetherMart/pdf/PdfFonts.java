@@ -103,19 +103,19 @@ final class PdfFonts {
             return null;
         }
         if (!NAME.matcher(name).matches() || name.contains("..")) {
-            plugin.getLogger().warning("pdf.yml font file name is not allowed: " + name);
+            plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("font-name-invalid", "name", name));
             return null;
         }
         File dir = new File(plugin.getDataFolder(), "fonts");
         File f = new File(dir, name);
         try {
             if (!f.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile()) || !f.isFile() || f.length() > MAX_SIZE) {
-                plugin.getLogger().warning("pdf.yml font file not usable: " + name);
+                plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("font-unusable", "name", name));
                 return null;
             }
             return new TTFParser().parse(new RandomAccessReadBuffer(Files.readAllBytes(f.toPath())));
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Cannot read font " + name + ", using built-in font", e);
+            plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("font-read-failed", "name", name), e);
             return null;
         }
     }

@@ -273,7 +273,7 @@ public final class DailyReport {
                 Files.write(new File(dir, name).toPath(), data);
                 plugin.activity().log("REPORT", "daily report " + name + " (" + salesCount + " sales, " + recordCount + " records)");
             } catch (Exception e) {
-                plugin.getLogger().warning("Cannot create daily report: " + e);
+                plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("daily-report-failed", "reason", e));
                 plugin.activity().log("ERROR", "daily report failed: " + e);
             }
             if (empty && !plugin.config().dailySendEmpty) {

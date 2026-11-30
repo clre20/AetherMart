@@ -68,7 +68,7 @@ public final class ExcellentProvider implements CurrencyProvider {
             api = null;
             if (!warned) {
                 warned = true;
-                logger.warning("ExcellentEconomy API not compatible: " + e);
+                logger.warning(clre20.aetherMart.config.ConsoleText.t("api-incompatible", "plugin", "ExcellentEconomy", "reason", e));
             }
         }
     }

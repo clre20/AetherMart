@@ -48,7 +48,7 @@ public final class ShopStore {
                 Files.copy(file.toPath(), file.toPath().resolveSibling(file.getName() + ".broken-" + stamp), StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException ignored) {
             }
-            plugin.getLogger().severe("data/shop-items.yml is broken (backup saved); shop is empty until fixed: " + e.getMessage());
+            plugin.getLogger().severe(clre20.aetherMart.config.ConsoleText.t("shop-file-broken", "reason", e.getMessage()));
             throw new IllegalStateException("broken shop file");
         }
         for (Map<?, ?> cm : y.getMapList("categories")) {
@@ -65,13 +65,13 @@ public final class ShopStore {
                         try {
                             cat.products.add(readProduct(pm, id));
                         } catch (RuntimeException e) {
-                            plugin.getLogger().warning("Skipped a broken shop product in category " + id + ": " + e.getMessage());
+                            plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("shop-product-broken", "category", id, "reason", e.getMessage()));
                         }
                     }
                 }
                 out.add(cat);
             } catch (RuntimeException e) {
-                plugin.getLogger().warning("Skipped a broken shop category: " + e.getMessage());
+                plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("shop-category-broken", "reason", e.getMessage()));
             }
         }
         return out;

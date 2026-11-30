@@ -54,9 +54,9 @@ public final class YamlFiles {
         }
         try {
             Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            plugin.getLogger().info("Language changed to " + language + ": " + file.getName() + " was moved to " + backup.getName());
+            plugin.getLogger().info(ConsoleText.t("language-switched", "language", language, "file", file.getName(), "backup", backup.getName()));
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Cannot back up " + file.getName(), e);
+            plugin.getLogger().log(Level.WARNING, ConsoleText.t("backup-failed", "file", file.getName()), e);
         }
     }
 
@@ -86,7 +86,7 @@ public final class YamlFiles {
                 Files.createDirectories(file.getParentFile().toPath());
                 Files.copy(in, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
-                plugin.getLogger().log(Level.WARNING, "Cannot create " + file.getName(), e);
+                plugin.getLogger().log(Level.WARNING, ConsoleText.t("create-failed", "file", file.getName()), e);
             }
             return defaults;
         }
@@ -99,7 +99,7 @@ public final class YamlFiles {
             user.loadFromString(original);
         } catch (IOException | InvalidConfigurationException e) {
             backup(plugin, file, ".broken-" + LocalDateTime.now().format(STAMP));
-            plugin.getLogger().warning(file.getName() + " has a YAML error, using defaults for now (backup saved): " + e.getMessage());
+            plugin.getLogger().warning(ConsoleText.t("yaml-broken", "file", file.getName(), "reason", e.getMessage()));
             return defaults;
         }
 
@@ -184,7 +184,7 @@ public final class YamlFiles {
                     }
                 }
             } catch (IOException | InvalidConfigurationException e) {
-                plugin.getLogger().log(Level.WARNING, "Cannot read " + oldRes, e);
+                plugin.getLogger().log(Level.WARNING, ConsoleText.t("read-failed", "file", oldRes), e);
             }
         }
         return out;
@@ -218,7 +218,7 @@ public final class YamlFiles {
             try {
                 Files.writeString(file.toPath(), content, StandardCharsets.UTF_8);
             } catch (IOException ex) {
-                plugin.getLogger().log(Level.WARNING, "Cannot write " + file.getName(), ex);
+                plugin.getLogger().log(Level.WARNING, ConsoleText.t("write-failed", "file", file.getName()), ex);
             }
         }
     }
@@ -227,7 +227,7 @@ public final class YamlFiles {
         try {
             Files.copy(file.toPath(), file.toPath().resolveSibling(file.getName() + suffix), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Cannot back up " + file.getName(), e);
+            plugin.getLogger().log(Level.WARNING, ConsoleText.t("backup-failed", "file", file.getName()), e);
         }
     }
 }
