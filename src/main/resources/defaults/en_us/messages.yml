@@ -255,6 +255,7 @@ update:
   console-latest: "You are on the latest version ({current})"
   console-no-release: "There are no releases on GitHub yet"
   console-failed: "Update check failed: {error}"
+  console-hub-info: "AetherMart update check: {reason}"
 
 gui:
   # Shared title for Bedrock players (config.yml bedrock.fixed-title)

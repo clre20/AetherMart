@@ -255,6 +255,7 @@ update:
   console-latest: "已是最新版本（{current}）"
   console-no-release: "GitHub 尚无发布版本"
   console-failed: "检查更新失败：{error}"
+  console-hub-info: "AetherMart 版本检查: {reason}"
 
 gui:
   # 基岩版玩家所有界面共用的标题（config.yml bedrock.fixed-title）

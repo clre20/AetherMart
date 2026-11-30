@@ -49,7 +49,9 @@ public final class PlayerListener implements Listener {
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         loadPlayer(plugin, p, true);
-        if (plugin.config().updateNotifyJoin && p.hasPermission("aethermart.version") && plugin.updates() != null) {
+        // 有 HttpHub 時由它統一提醒，避免重複
+        if (plugin.config().updateNotifyJoin && plugin.config().updateOnStartup && p.hasPermission("aethermart.version")
+                && plugin.updates() != null && !plugin.httpHubEnabled()) {
             UUID id = p.getUniqueId();
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 Player pl = Bukkit.getPlayer(id);

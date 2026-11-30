@@ -165,18 +165,19 @@ public final class AetherMart extends JavaPlugin {
             PlayerListener.loadPlayer(this, p, false);
         }
 
-        if (clre20.httpHub.api.HttpHubAPI.isAvailable()) {
-            clre20.httpHub.api.HttpHubAPI.registerUpdateCheck(this, "clre20/AetherMart", getPluginMeta().getVersion(), "aethermart.version",
+        // 檢查更新：有 HttpHub 時由它統一檢查與提醒（先確認插件存在，沒裝時不會載入它的類別）
+        updates = new UpdateChecker(getPluginMeta().getVersion());
+        if (httpHubEnabled()) {
+            if (config.updateOnStartup) clre20.httpHub.api.HttpHubAPI.registerUpdateCheck(this, "clre20/AetherMart", getPluginMeta().getVersion(), "aethermart.version",
                     info -> {
                         if (info.hasUpdate()) {
                             getLogger().warning(messages.plain("update.console-outdated", clre20.aetherMart.util.Vars.of(
                                     "current", info.currentVersion(), "latest", info.latestVersion(), "url", "https://github.com/clre20/AetherMart/releases")));
                         } else {
-                            getLogger().info("AetherMart 版本檢查: " + info.reason());
+                            getLogger().info(messages.plain("update.console-hub-info", clre20.aetherMart.util.Vars.of("reason", info.reason())));
                         }
                     });
         } else {
-            updates = new UpdateChecker(getPluginMeta().getVersion());
             if (config.updateOnStartup) {
                 updates.check().thenAccept(r -> {
                     switch (r.state()) {
@@ -386,6 +387,11 @@ public final class AetherMart extends JavaPlugin {
 
     public Sounds sounds() {
         return sounds;
+    }
+
+    /** HttpHub 是否已啟用（先確認插件存在，沒裝時不會載入它的類別）。 */
+    public boolean httpHubEnabled() {
+        return Bukkit.getPluginManager().isPluginEnabled("HttpHub") && clre20.httpHub.api.HttpHubAPI.isAvailable();
     }
 
     public UpdateChecker updates() {
