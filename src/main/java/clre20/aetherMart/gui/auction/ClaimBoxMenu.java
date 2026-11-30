@@ -57,24 +57,16 @@ public final class ClaimBoxMenu extends Menu {
         page = Paging.clamp(page, copy.size());
         int slot = 0;
         for (ClaimEntry c : Paging.slice(copy, page)) {
-            set(slot++, icon(c), e -> {
-                handle(plugin.claims().claim(viewer, c));
+            set(slot++, icon(c), e -> plugin.claims().claim(viewer, c, r -> {
+                handle(r);
                 refresh();
-            });
+            }));
         }
         if (copy.isEmpty()) {
             set(22, plugin.icons().of(Material.BARRIER, "gui.claims.empty"));
         } else {
-            set(47, plugin.icons().of(Material.HOPPER, "gui.claims.all", Vars.of("count", copy.size())), e -> {
-                for (ClaimEntry c : new ArrayList<>(copy)) {
-                    ClaimService.Result r = plugin.claims().claim(viewer, c);
-                    if (r == ClaimService.Result.NO_SPACE || r == ClaimService.Result.PARTIAL) {
-                        handle(r);
-                        break;
-                    }
-                }
-                refresh();
-            });
+            set(47, plugin.icons().of(Material.HOPPER, "gui.claims.all", Vars.of("count", copy.size())),
+                    e -> claimNext(new ArrayList<>(copy), 0));
         }
         if (page > 0) {
             set(45, plugin.icons().of(Material.ARROW, "gui.common.prev", Vars.of("page", page)), e -> {
@@ -88,6 +80,22 @@ public final class ClaimBoxMenu extends Menu {
                 refresh();
             });
         }
+    }
+
+    /** 依序領取（一筆完成後才領下一筆）；放不下或失敗時停止。 */
+    private void claimNext(List<ClaimEntry> list, int index) {
+        if (index >= list.size() || !viewer.isOnline()) {
+            refresh();
+            return;
+        }
+        plugin.claims().claim(viewer, list.get(index), r -> {
+            if (r == ClaimService.Result.OK || r == ClaimService.Result.BUSY) {
+                claimNext(list, index + 1);
+                return;
+            }
+            handle(r);
+            refresh();
+        });
     }
 
     private void handle(ClaimService.Result r) {

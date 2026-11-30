@@ -145,55 +145,143 @@ public final class ClaimService {
                 .clickEvent(ClickEvent.runCommand("/aethermart claim")));
     }
 
-    /** 領取一筆；在主執行緒呼叫。 */
-    public Result claim(Player p, ClaimEntry e) {
+    /**
+     * 領取一筆；在主執行緒呼叫，結果在主執行緒交給 done。
+     * 先在資料庫刪除（或扣減）這筆紀錄，成功後才發放，所以資料庫失敗或伺服器在中途崩潰時不會重複發放；
+     * 發放時若背包已經變滿、存款失敗或玩家已離線，沒發出去的部分寫回領取箱。
+     */
+    public void claim(Player p, ClaimEntry e, java.util.function.Consumer<Result> done) {
         List<ClaimEntry> l = online.get(p.getUniqueId());
         if (l == null || !l.contains(e) || e.busy || e.id == 0) {
-            return Result.BUSY;
+            done.accept(Result.BUSY);
+            return;
         }
+        UUID owner = p.getUniqueId();
+        long id = e.id;
         if (e.kind == ClaimEntry.Kind.MONEY) {
             Currency cur = plugin.currencies().get(e.currency);
-            if (cur == null || !cur.available() || !cur.provider().deposit(p, e.amount)) {
-                return Result.UNAVAILABLE;
+            if (cur == null || !cur.available()) {
+                done.accept(Result.UNAVAILABLE);
+                return;
             }
-            l.remove(e);
-            delete(e.id);
-            plugin.activity().log("CLAIM", "- " + p.getName() + " money " + cur.format(e.amount));
-            return Result.OK;
+            e.busy = true;
+            plugin.db().submit(c -> deleteRow(c, id)).whenComplete((rows, err) -> sync(() -> {
+                e.busy = false;
+                if (err != null || rows == null || rows != 1) {
+                    done.accept(Result.UNAVAILABLE);
+                    return;
+                }
+                l.remove(e);
+                Player now = Bukkit.getPlayer(owner);
+                Currency c2 = plugin.currencies().get(e.currency);
+                if (now == null || c2 == null || !c2.available() || !c2.provider().deposit(now, e.amount)) {
+                    // 已從資料庫刪除但沒存進去：寫回一筆新的領取紀錄
+                    add(ClaimEntry.money(owner, e.currency, e.amount, e.source));
+                    done.accept(Result.UNAVAILABLE);
+                    return;
+                }
+                plugin.activity().log("CLAIM", "- " + now.getName() + " money " + c2.format(e.amount));
+                done.accept(Result.OK);
+            }));
+            return;
         }
-        Map<Integer, ItemStack> left = p.getInventory().addItem(e.items.stream().map(ItemStack::clone).toArray(ItemStack[]::new));
-        if (left.isEmpty()) {
-            l.remove(e);
-            delete(e.id);
-            plugin.activity().log("CLAIM", "- " + p.getName() + " " + describe(e));
-            return Result.OK;
+        // 先用背包複本模擬，算出這次放得下多少
+        List<ItemStack> remaining = simulateLeft(p, e.items);
+        if (total(remaining) == total(e.items)) {
+            done.accept(Result.NO_SPACE);
+            return;
         }
-        List<ItemStack> remaining = new ArrayList<>(left.values());
-        int before = total(e.items);
-        if (total(remaining) == before) {
-            return Result.NO_SPACE;
-        }
-        e.items = remaining;
-        byte[] blob = ItemCodec.encodeList(remaining);
-        long id = e.id;
-        plugin.db().execute(c -> {
-            try (PreparedStatement ps = c.prepareStatement("UPDATE claims SET items=? WHERE id=?")) {
-                ps.setBytes(1, blob);
-                ps.setLong(2, id);
-                ps.executeUpdate();
+        List<ItemStack> give = subtract(e.items, remaining);
+        byte[] blob = remaining.isEmpty() ? null : ItemCodec.encodeList(remaining);
+        e.busy = true;
+        plugin.db().submit(c -> remaining.isEmpty() ? deleteRow(c, id) : updateRow(c, id, blob)).whenComplete((rows, err) -> sync(() -> {
+            e.busy = false;
+            if (err != null || rows == null || rows != 1) {
+                done.accept(Result.UNAVAILABLE);
+                return;
             }
-        });
-        plugin.activity().log("CLAIM", "~ " + p.getName() + " partial, left " + describe(e));
-        return Result.PARTIAL;
+            if (remaining.isEmpty()) {
+                l.remove(e);
+            } else {
+                e.items = remaining;
+            }
+            Player now = Bukkit.getPlayer(owner);
+            List<ItemStack> undelivered = new ArrayList<>();
+            if (now == null) {
+                undelivered.addAll(give);
+            } else {
+                undelivered.addAll(now.getInventory().addItem(give.stream().map(ItemStack::clone).toArray(ItemStack[]::new)).values());
+            }
+            if (!undelivered.isEmpty()) {
+                add(ClaimEntry.items(owner, undelivered, e.source));
+            }
+            plugin.activity().log("CLAIM", (remaining.isEmpty() ? "- " : "~ ") + (now == null ? owner.toString() : now.getName())
+                    + " " + describe(e));
+            done.accept(remaining.isEmpty() && undelivered.isEmpty() ? Result.OK : Result.PARTIAL);
+        }));
     }
 
-    private void delete(long id) {
-        plugin.db().execute(c -> {
-            try (PreparedStatement ps = c.prepareStatement("DELETE FROM claims WHERE id=?")) {
-                ps.setLong(1, id);
-                ps.executeUpdate();
+    private void sync(Runnable r) {
+        if (plugin.isEnabled()) {
+            Bukkit.getScheduler().runTask(plugin, r);
+        }
+    }
+
+    private static int deleteRow(Connection c, long id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("DELETE FROM claims WHERE id=?")) {
+            ps.setLong(1, id);
+            return ps.executeUpdate();
+        }
+    }
+
+    private static int updateRow(Connection c, long id, byte[] blob) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE claims SET items=? WHERE id=?")) {
+            ps.setBytes(1, blob);
+            ps.setLong(2, id);
+            return ps.executeUpdate();
+        }
+    }
+
+    /** 在背包內容的複本上放入，回傳放不下的物品（不動到玩家的背包）。 */
+    private static List<ItemStack> simulateLeft(Player p, List<ItemStack> items) {
+        ItemStack[] contents = p.getInventory().getStorageContents();
+        org.bukkit.inventory.Inventory copy = Bukkit.createInventory(null, ((contents.length + 8) / 9) * 9);
+        for (int i = 0; i < contents.length; i++) {
+            copy.setItem(i, contents[i] == null ? null : contents[i].clone());
+        }
+        for (int i = contents.length; i < copy.getSize(); i++) {
+            // 補齊到 9 的倍數的多餘格子先佔住，不算可用空間
+            copy.setItem(i, new ItemStack(org.bukkit.Material.BARRIER));
+        }
+        return new ArrayList<>(copy.addItem(items.stream().map(ItemStack::clone).toArray(ItemStack[]::new)).values());
+    }
+
+    /** all 扣掉 left（相同物品依序扣），得到這次要發的物品。 */
+    private static List<ItemStack> subtract(List<ItemStack> all, List<ItemStack> left) {
+        List<ItemStack> leftCopy = new ArrayList<>();
+        for (ItemStack i : left) {
+            leftCopy.add(i.clone());
+        }
+        List<ItemStack> out = new ArrayList<>();
+        for (ItemStack i : all) {
+            int amount = i.getAmount();
+            for (ItemStack r : leftCopy) {
+                if (amount == 0) {
+                    break;
+                }
+                if (r.getAmount() > 0 && r.isSimilar(i)) {
+                    int take = Math.min(amount, r.getAmount());
+                    r.setAmount(r.getAmount() - take);
+                    amount -= take;
+                }
             }
-        });
+            if (amount > 0) {
+                ItemStack g = i.clone();
+                g.setAmount(amount);
+                out.add(g);
+            }
+        }
+        return out;
     }
 
     private static int total(Collection<ItemStack> items) {
