@@ -1,8 +1,10 @@
 # AetherMart
 
-AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與玩家拍賣場放在同一套箱子介面裡，支援 Vault 預設幣，以及 VaultBank 或 ExcellentEconomy 的特殊幣，並透過 [DiscordLink](https://github.com/clre20/Discord-link-Minecraft-Plugin) 共用機器人服務，把每一筆交易做成 PDF 明細私訊給玩家、每日彙整送到管理員頻道（不需重複連線與開啟 JDA 線程）。
+AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與玩家拍賣場放在同一套箱子介面裡，支援 Vault 預設幣，以及 VaultBank 或 ExcellentEconomy 的特殊幣，並透過 [DiscordLink](https://github.com/clre20/Discord-link) 共用機器人服務，把每一筆交易做成 PDF 明細私訊給玩家、每日彙整送到管理員頻道（不需重複連線與開啟 JDA 線程）。
 
 玩家只需要記住 `/mart`，其他所有操作都在介面裡完成；基岩版玩家（Geyser）一樣使用箱子介面。
+
+> **版本檢查提示**：若伺服器有安裝 [HttpHub](https://github.com/clre20/HttpHub)，本插件自動由 HttpHub 集中處理版本檢查與管理員登入通知，避免各插件自開連線與背景執行緒。
 
 ## 功能特性
 
@@ -26,7 +28,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
   - **每日收據**：系統商店購買、拍賣購買、得標、賣出不再一筆一則，改在每日結算時間每人寄一則，附當天所有收據合併的 PDF；結算時一位一位產生、間隔寄出，不會在結算時間一次處理完（可在 `discord.personal.daily-receipts` 關閉，改回即時）。
   - **管理員頻道**：每筆交易即時卡片（可關閉）＋每日結算時間送出每日彙整 PDF。
   - **尖峰合併與限速**：通知排隊慢慢送，佇列過長時同一人的通知合併成一則，避免卡住或被 Discord 限流。
-  - **共用機器人與綁定查詢**：全面介接 [DiscordLinkAPI](https://github.com/clre20/Discord-link-Minecraft-Plugin)，直接使用伺服器現有的 Discord 機器人連線發送私訊（含 PDF 附件）、頻道訊息與即時查詢綁定，大幅瘦身 12MB+ 並節省 15 條背景執行緒。
+  - **共用機器人與綁定查詢**：全面介接 [DiscordLinkAPI](https://github.com/clre20/Discord-link)，直接使用伺服器現有的 Discord 機器人連線發送私訊（含 PDF 附件）、頻道訊息與即時查詢綁定，大幅瘦身 12MB+ 並節省 15 條背景執行緒。
   - **綁定檢查**：可設定未綁定 Discord 時不能購買或上架。
 - **PDF 明細**
   - 繁中、簡中、英文都能正確顯示（內建 Noto Sans TC／SC 字型）。
@@ -40,7 +42,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
 - **資料庫**：預設 SQLite（`data.db`），可在 `config.yml` 的 `database` 改用 MySQL；換類型後啟動時會先升級舊資料庫，再自動把資料搬過去（新的是空的才搬，舊資料保留當備份）。
 - **設定檔自動補齊**：啟動與重載時自動補上缺少的項目，保留你原本的值與註解；改版時，你沒改過的訊息會自動換成新版文字。
 - **介面簽署**：所有介面都使用自訂 `InventoryHolder`（`getPlugin()`、`getMenuId()`）並在物品寫入 PDC `aethermart:gui`，方便其他插件（例如 Item-lock）辨識。
-- **集中版本檢查**：若有安裝 [HttpHub](https://github.com/clre20/HttpHub)，自動向 HttpHub 登記集中更新檢查，由單例虛擬執行緒統一處理並記錄稽核日誌；未安裝時自動降級為獨立檢查。
+- **集中版本檢查**：若有安裝 [HttpHub](https://github.com/clre20/HttpHub)，自動向 HttpHub 登記集中更新檢查；未安裝時由 AetherMart 自己檢查。
 
 ## 指令與權限
 
@@ -68,10 +70,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
 # 需求：Paper 1.21.x ～ 26.x、Java 21+、Vault 與一個經濟插件（缺少時後台會說明缺什麼）
 # 選用：VaultBank 或 ExcellentEconomy（特殊幣）、DiscordLink（Discord 綁定）
 plugins/
-
-> **Update Checker**: When [HttpHub](https://github.com/clre20/HttpHub) is installed, update checks and operator login alerts are handled centrally by HttpHub via virtual threads, preventing redundant background connections.
-
-├── AetherMart-1.4.2.jar
+├── AetherMart-x.y.z.jar
 ├── Vault.jar
 └── VaultBank.jar
 ```
@@ -135,72 +134,74 @@ discord:
 
 AetherMart 以 [GNU General Public License v3.0](LICENSE) 發布。
 
-插件 jar 內含以下第三方元件，各自依其授權條款使用；授權全文與 NOTICE 放在 jar 的 `META-INF/licenses/`，清單見 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
+插件 jar 內含以下第三方元件，各自依其授權條款使用；授權全文與 NOTICE 放在 jar 的 `META-INF/licenses/`。
 
 | 元件 | 授權 |
 | --- | --- |
-| JDA、nv-websocket-client、OkHttp、Okio、Kotlin 標準函式庫、Jackson、Apache Commons Collections | Apache License 2.0 |
 | Apache PDFBox、FontBox、pdfbox-io、Apache Commons Logging | Apache License 2.0 |
-| Trove4j | GNU LGPL 2.1 |
 | Noto Sans TC／SC | SIL Open Font License 1.1 |
 
 ---
 
-# AetherMart (English)
+# AetherMart
 
-AetherMart is an all-in-one shop plugin for Paper servers. A system shop and a player auction house share one chest UI, with Vault, VaultBank and ExcellentEconomy currencies, and integrates with the [DiscordLink](https://github.com/clre20/Discord-link-Minecraft-Plugin) shared bot service via DiscordLinkAPI to deliver PDF trade receipts directly to players and daily summaries to an admin channel (no duplicate JDA bot instance or extra threads needed).
+AetherMart is an all-in-one shop plugin for Paper servers: a system shop and a player auction house share one chest UI, with the Vault default currency plus special currencies from VaultBank or ExcellentEconomy. Through the shared bot service of [DiscordLink](https://github.com/clre20/Discord-link), every trade becomes a PDF receipt sent to the player by DM, and a daily summary goes to an admin channel (no second bot connection or JDA threads needed).
 
-Players only need `/mart`; everything else happens in the menus. Bedrock players (Geyser) use the same chest UI.
+Players only need to remember `/mart`; everything else happens in the menus. Bedrock players (Geyser) use the same chest UI.
+
+> **Update Checker**: When [HttpHub](https://github.com/clre20/HttpHub) is installed, update checks and admin join notices are handled centrally by HttpHub, so each plugin doesn't open its own connections and background threads.
 
 ## Features
 
 - **System shop**
-  - **Categories and products**: admins click an item in their own inventory to add it. The full NBT is kept and the item is not taken.
-  - **Per-product currency**: price each product in the default currency or the special currency.
+  - **Categories and products**: admins click an item in their own inventory to list it. The full NBT is kept and the item is not taken.
+  - **Per-product currency**: price each product in the default currency or a special currency.
   - **Purchase limits**: daily, weekly, total or unlimited per player, with configurable reset times.
-  - **Scheduled promotions**: a chest menu where the start defaults to now and the end is one click (1 hour to 30 days), or typed as `11/1`, `11/1 20:00` or `3d`. Percentage discounts or fixed sale prices, with no overlapping periods.
-  - **Tax and minimum price** per currency in `shop.yml`. The buyer pays the tax on top.
+  - **Scheduled promotions**: add a promotion in a chest menu; the start defaults to "now" and the end is one click (1 hour to 30 days), or type a short format such as `11/1`, `11/1 20:00` or `3d`. Percentage discounts or a fixed sale price, with no overlapping periods.
+  - **Tax and minimum price** per currency in `shop.yml`; the buyer pays the tax on top.
 - **Player auctions**
   - **Bundle listings**: each listing is a 27-slot box sold as a whole.
-  - **Buy now or bidding**: sellers choose the mode, currency (from those the admin allows), price and duration.
-  - **No charge at bid time**: bids only check the balance (plus tax); money is taken when the hammer falls. Each bid must raise the price by at least 5% (configurable).
-  - **Knock-down**: after the end time the hammer knocks every 5 minutes. A new bid restarts the count, and the 3rd knock sells (all configurable).
-  - **Payment default**: a winner who cannot pay is banned from AetherMart for N days and fined X% of the winning bid (the fine goes to the system). Any unpaid part becomes debt, which blocks trading until paid (it is taken automatically at the next trade). The auction then goes to the previous bidder at their own bid.
-  - **Claim box**: bought, won and returned items always go to the claim box and are never dropped. Income and refunds go straight to the currency account; only failed deposits wait in the claim box.
-  - **Banned items**: matched on full NBT, including items inside shulker boxes and bundles.
+  - **Buy now or bidding**: sellers choose the mode, currency (admins can restrict it), price and duration.
+  - **No charge at bid time**: bids only check the balance (including tax); money is taken when the hammer falls. Each bid must raise the price by at least 5% (configurable).
+  - **Knock-down**: after the end time the hammer knocks every 5 minutes; a new bid restarts the count and the 3rd knock sells (all configurable).
+  - **Payment default**: a winner who can't pay is banned from trading on AetherMart for N days and fined X% of the winning bid (the fine goes to the system). Any unpaid part becomes debt, which blocks trading until paid (it's taken automatically at the next trade). The auction goes to the previous bidder at their own bid.
+  - **Claim box**: bought, won and returned items always go to the claim box and are never dropped. Income and refunds go straight into the currency account; only failed deposits wait in the claim box.
+  - **Banned items**: admins click items in the menu to ban them, matched on full NBT, including items inside shulker boxes and bundles.
   - **Market pause and force removal**: while paused, nobody can list, buy or bid. Force-removed items return to the seller and no bidder is charged.
-- **Discord (built-in bot, just add a token)**
-  - **Personal DMs with a PDF** for purchases, wins, sales, listings, removals, expiries, outbids and penalties. Players can toggle each type in their settings (penalty notices cannot be turned off).
-  - **Daily receipts**: shop purchases, auction purchases, wins and sales are no longer sent one by one. At the settlement time each player gets one DM with a combined PDF of the day's receipts; players are processed one at a time with a delay, so the settlement time is not a spike (`discord.personal.daily-receipts`, can be turned off).
+- **Discord notices (through DiscordLink's shared bot)**
+  - **Personal DMs with a PDF** for purchases, wins, sales, listings, removals, expiries, outbids and penalties. Players can toggle each type in their settings (penalty notices can't be turned off).
+  - **Daily receipts**: shop purchases, auction purchases, wins and sales aren't sent one by one; at the settlement time each player gets one DM with a combined PDF of the day's receipts. Players are processed one at a time with a gap, so the settlement time isn't a spike (`discord.personal.daily-receipts` turns this off and goes back to instant notices).
   - **Admin channel**: a card for every trade (optional) and a daily summary PDF at the settlement time.
-  - **Peak merging and rate limiting** keep the bot within Discord's limits.
-  - **Link check**: reads [DiscordLink](https://github.com/clre20/Discord-link-Minecraft-Plugin) bindings (read-only). Buying or selling can require a linked account.
+  - **Peak merging and rate limiting**: notices are queued and sent gradually; when the queue grows, a player's notices are merged into one, so nothing stalls or hits Discord's rate limits.
+  - **Shared bot and link lookups**: uses [DiscordLinkAPI](https://github.com/clre20/Discord-link) to send DMs (with PDF attachments) and channel messages and to look up links over the server's existing Discord bot connection, which saves 12 MB+ and 15 background threads.
+  - **Link check**: buying or listing can require a linked Discord account.
 - **PDF receipts**
   - Traditional Chinese, Simplified Chinese and English all display correctly (Noto Sans TC / SC bundled).
-  - Custom item names are shown as-is; other items use the vanilla translation, with enchantments and durability.
-  - A coloured stamp per receipt type. Every text, the server name, colours and fonts are set in `pdf.yml`.
-  - Daily summary PDFs are kept locally for 90 days (configurable).
+  - Items with a custom name show that name; other items use the vanilla translation, with enchantments and durability.
+  - A coloured stamp per receipt type in the bottom left; every text, the server name, colours and fonts are set in `pdf.yml`.
+  - Daily summary PDFs are kept locally for 90 days (configurable) and deleted after that.
 - **Submit buttons explain themselves**: the confirm buttons for listing, buying, product settings and promotions are green only when the action can go through; otherwise they turn red and list the reasons (Discord not linked, not enough money, no price set, and so on).
-- **Result screen**: after a purchase, bid or listing goes through, a result screen shows what was paid, your balance and where the items went, so nothing gets lost in chat.
-- **Full activity log** in `logs/`, compressed by day or size, with retention and size limits.
-- **Languages**: `zh_tw`, `zh_cn`, `en_us`. After switching and reloading, the old `messages.yml` and `pdf.yml` are backed up and rebuilt in the new language.
-- **Config auto-fill**: missing keys are added on start and reload; your values and comments are kept. On upgrades, messages you never edited are replaced with the new wording.
-- **Menu signature**: every menu uses a custom `InventoryHolder` (`getPlugin()`, `getMenuId()`), and menu items carry the PDC key `aethermart:gui`, so other plugins such as Item-lock can recognise them.
-- **Update checker**: an async GitHub Releases check on start, cached for 10 minutes, with a join reminder 3 seconds after login for permitted admins.
+- **Result screen**: after a purchase, bid or listing goes through, a result screen shows what was paid, your balance and where the items went, so you don't have to look for it in chat.
+- **Full activity log**: every trade, admin action and Discord delivery result is written to `.log` files under `logs/`, compressed by day or size and cleaned up by retention days and total size.
+- **Languages**: `language` in `config.yml` can be `zh_tw`, `zh_cn` or `en_us`; after switching and reloading, the old `messages.yml` and `pdf.yml` are backed up and rebuilt in the new language.
+- **Database**: SQLite by default (`data.db`), or MySQL under `database` in `config.yml`; after switching types, the old database is upgraded on start and its data copied over (only into an empty database; the old data is kept as a backup).
+- **Config auto-fill**: missing keys are added on start and reload, keeping your values and comments; on upgrades, messages you never edited are replaced with the new wording.
+- **Menu signature**: every menu uses a custom `InventoryHolder` (`getPlugin()`, `getMenuId()`) and menu items carry the PDC key `aethermart:gui`, so other plugins such as Item-lock can recognise them.
+- **Central update checks**: with [HttpHub](https://github.com/clre20/HttpHub) installed, the update check is registered with HttpHub; otherwise AetherMart checks on its own.
 
 ## Commands & Permissions
 
-| Command | Description | Executor | Permission | Default |
+| Command | Description | Executor | Permission Node | Default |
 | --- | --- | --- | --- | --- |
-| `/aethermart` (alias `/mart`) | Open the main menu (shop, auctions, settings) | Player | `aethermart.use` | Everyone |
+| `/aethermart` (alias `/mart`) | Open the main menu (system shop, player auctions, personal settings) | Player | `aethermart.use` | Everyone |
 | `/mart shop` | Open the system shop | Player | `aethermart.use` | Everyone |
 | `/mart auction` | Open player auctions | Player | `aethermart.use` | Everyone |
 | `/mart help` | Show help (only commands you can use) | Player / Console | `aethermart.help` | Everyone |
 | `/mart version` | Show the version and check for updates | Player / Console | `aethermart.version` | OP |
 | `/mart reload` | Reload and fill in all config files | Player / Console | `aethermart.reload` | OP |
 | `/mart admin` | Open the admin menu | Player | `aethermart.admin.use` | OP |
-| `/mart admin auction` | Manage auctions (force remove, pause, banned items, penalties) | Player | `aethermart.admin.auction` | OP |
-| `/mart admin shop` | Manage the shop (categories, products, promotions) | Player | `aethermart.admin.shop` | OP |
+| `/mart admin auction` | Manage auctions (force removal, pause, banned items, penalised players) | Player | `aethermart.admin.auction` | OP |
+| `/mart admin shop` | Manage the shop (categories, listing, editing, removal, promotions) | Player | `aethermart.admin.shop` | OP |
 | `/mart admin log [player]` | Trade log | Player | `aethermart.admin.log` | OP |
 | — | Create auctions | Player | `aethermart.auction.sell` | Everyone |
 | — | Raise the listing limit to n | Player | `aethermart.limit.<n>` | — |
@@ -211,48 +212,76 @@ Players only need `/mart`; everything else happens in the menus. Bedrock players
 ### 1. Install
 
 ```bash
-# Requires Paper 1.21.x to 26.x, Java 21+, Vault and an economy plugin
-# Optional: VaultBank or ExcellentEconomy (special currency), DiscordLink (Discord links)
+# Requires Paper 1.21.x to 26.x, Java 21+, Vault and an economy plugin (the console says what's missing)
+# Optional: VaultBank or ExcellentEconomy (special currencies), DiscordLink (Discord links)
 plugins/
-├── AetherMart-1.4.2.jar
+├── AetherMart-x.y.z.jar
 ├── Vault.jar
 └── VaultBank.jar
 ```
 
-### 2. Set the language
+### 2. Set up special currencies
 
 ```yaml
 # config.yml
-language: en_us
+currencies:
+  penguin:
+    type: vaultbank
+    id: "penguin"     # VaultBank currency ID (currencies in VaultBank's config.yml)
+    name: "Penguin coin"
+    unit: "penguin coins"
+  special:
+    type: excellenteconomy
+    id: "gems"        # currency ID in ExcellentEconomy
+    name: "Gems"
+    unit: "gems"
 ```
 
 ### 3. Add a shop product
 
 ```bash
 /mart admin shop
-# Add category → Products → click an item in your inventory → set price, currency, limit → Save
+# New category → product list → click an item in your inventory → set price, currency, limit → Save
 ```
 
-### 4. Enable Discord notices
+### 4. Enable Discord notices (through DiscordLink)
 
 ```yaml
 # config.yml
 discord:
-  token: "your bot token"
+  enabled: true
   admin:
     channel-id: "123456789012345678"
+    daily-summary:
+      time: "00:00"
+```
+> The bot token and connection are managed by DiscordLink; AetherMart shares that connection through DiscordLinkAPI, so no token is needed here.
+
+### 5. Players create auctions
+
+```bash
+/mart
+# Player auctions → Create auction → put in items → choose mode, currency, price, duration → Confirm
 ```
 
 ## Configuration Files
 
 | File | Contents |
 | --- | --- |
-| `config.yml` | Language, time zone, currencies, chat input, Discord, logs, update checker |
+| `config.yml` | Language, time zone, currencies, chat input, Discord, logs, update checks and other general settings |
 | `shop.yml` | Shop tax, minimum price, limit reset times, quantity buttons |
 | `auction.yml` | Allowed currencies, tax, minimum price, duration, listing limit, bid raise, knocks, penalties |
 | `messages.yml` | Every chat message, menu title, item name and lore, Discord card text |
 | `pdf.yml` | Every PDF text, server name, theme and stamp colours, fonts |
+| `data/shop-items.yml` | Shop categories and products (managed in game) |
 
 ## License
 
-AetherMart is released under the [GNU General Public License v3.0](LICENSE). Bundled third-party components keep their own licences (Apache 2.0, LGPL 2.1, SIL OFL 1.1); see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) and `META-INF/licenses/` in the jar.
+AetherMart is released under the [GNU General Public License v3.0](LICENSE).
+
+The plugin jar bundles the following third-party components, each used under its own licence; the licence texts and NOTICE files are in `META-INF/licenses/` inside the jar.
+
+| Component | License |
+| --- | --- |
+| Apache PDFBox, FontBox, pdfbox-io, Apache Commons Logging | Apache License 2.0 |
+| Noto Sans TC / SC | SIL Open Font License 1.1 |
