@@ -80,6 +80,9 @@ public final class Database {
                     f.complete(fn.apply(conn()));
                 } catch (Throwable t) {
                     logger.log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("db-error"), t);
+                    if (sql != null) {
+                        sql.markSuspect();
+                    }
                     f.completeExceptionally(t);
                 }
             });
