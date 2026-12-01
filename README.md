@@ -21,6 +21,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
   - **落槌制**：結束時間到後每 5 分鐘敲一槌，有人加價就重新起算，第 3 槌成交（皆可設定）。
   - **違約處理**：得標者付不出錢時，禁止在 AetherMart 買賣 N 天，並處以得標價 X% 的罰金（系統回收）；不夠扣的部分記為欠款，付清前不能交易（下次交易自動扣款）；拍賣改由上一位出價者以他自己的出價成交。
   - **領取箱**：買到、得標、退回的物品一律進領取箱，不會掉在地上；收入與退款直接存入對應貨幣帳戶，只有入帳失敗才放進領取箱。
+  - **領取不會重複**：領取時先從資料庫移除（或扣減）這筆紀錄，成功後才發放；背包只放得下一部分時只領那部分，其餘留在領取箱；發放時背包已滿、入帳失敗或玩家離線，沒發出去的會重新放回領取箱。「全部領取」一筆完成才領下一筆。
   - **禁止販售**：管理員在介面中點物品加入，比對完整 NBT，連潛影盒、束口袋裡的物品也會檢查。
   - **休市與強制下架**：休市期間不能上架、購買或出價；強制下架時物品退回賣家，出價者都不會被扣款。
 - **Discord 通知（透過 DiscordLink 共用機器人）**
@@ -39,7 +40,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
 - **交易結果畫面**：購買、出價、上架成功後切到結果畫面，顯示支付金額、餘額、物品去向，不用在聊天室找訊息。
 - **全方位紀錄**：所有交易、管理操作、Discord 傳送結果都寫入 `logs/` 下的 .log，依天數或大小自動壓縮，並依保留天數與總大小清理。
 - **多語言**：`config.yml` 的 `language` 可選 `zh_tw`、`zh_cn`、`en_us`；換語言後重載，舊的 `messages.yml`、`pdf.yml` 會自動備份並以新語言重建。
-- **資料庫**：預設 SQLite（`data.db`），可在 `config.yml` 的 `database` 改用 MySQL；換類型後啟動時會先升級舊資料庫，再自動把資料搬過去（新的是空的才搬，舊資料保留當備份）。
+- **資料庫**：預設 SQLite（`data.db`），可在 `config.yml` 的 `database` 改用 MySQL；換類型後啟動時會先升級舊資料庫，再自動把資料搬過去（新的是空的才搬，舊資料保留當備份）。MySQL 斷線時，寫入失敗後下一次存取會立即重新連線；商店設定寫入失敗時，會在下次定時存檔重寫。
 - **設定檔自動補齊**：啟動與重載時自動補上缺少的項目，保留你原本的值與註解；改版時，你沒改過的訊息會自動換成新版文字。
 - **介面簽署**：所有介面都使用自訂 `InventoryHolder`（`getPlugin()`、`getMenuId()`）並在物品寫入 PDC `aethermart:gui`，方便其他插件（例如 Item-lock）辨識。
 - **集中版本檢查**：若有安裝 [HttpHub](https://github.com/clre20/HttpHub)，自動向 HttpHub 登記集中更新檢查；未安裝時由 AetherMart 自己檢查。
@@ -166,6 +167,7 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
   - **Knock-down**: after the end time the hammer knocks every 5 minutes; a new bid restarts the count and the 3rd knock sells (all configurable).
   - **Payment default**: a winner who can't pay is banned from trading on AetherMart for N days and fined X% of the winning bid (the fine goes to the system). Any unpaid part becomes debt, which blocks trading until paid (it's taken automatically at the next trade). The auction goes to the previous bidder at their own bid.
   - **Claim box**: bought, won and returned items always go to the claim box and are never dropped. Income and refunds go straight into the currency account; only failed deposits wait in the claim box.
+  - **No double claims**: a claim first removes (or reduces) the entry in the database and only then hands it out; if only part fits in the inventory, only that part is claimed and the rest stays in the claim box; anything that can't be delivered (full inventory, failed deposit, player left) goes back into the claim box. "Claim all" finishes one entry before starting the next.
   - **Banned items**: admins click items in the menu to ban them, matched on full NBT, including items inside shulker boxes and bundles.
   - **Market pause and force removal**: while paused, nobody can list, buy or bid. Force-removed items return to the seller and no bidder is charged.
 - **Discord notices (through DiscordLink's shared bot)**
@@ -184,7 +186,7 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
 - **Result screen**: after a purchase, bid or listing goes through, a result screen shows what was paid, your balance and where the items went, so you don't have to look for it in chat.
 - **Full activity log**: every trade, admin action and Discord delivery result is written to `.log` files under `logs/`, compressed by day or size and cleaned up by retention days and total size.
 - **Languages**: `language` in `config.yml` can be `zh_tw`, `zh_cn` or `en_us`; after switching and reloading, the old `messages.yml` and `pdf.yml` are backed up and rebuilt in the new language.
-- **Database**: SQLite by default (`data.db`), or MySQL under `database` in `config.yml`; after switching types, the old database is upgraded on start and its data copied over (only into an empty database; the old data is kept as a backup).
+- **Database**: SQLite by default (`data.db`), or MySQL under `database` in `config.yml`; after switching types, the old database is upgraded on start and its data copied over (only into an empty database; the old data is kept as a backup). If the MySQL connection drops, the next access after a failed write reconnects right away; if saving shop settings fails, they are written again at the next scheduled save.
 - **Config auto-fill**: missing keys are added on start and reload, keeping your values and comments; on upgrades, messages you never edited are replaced with the new wording.
 - **Menu signature**: every menu uses a custom `InventoryHolder` (`getPlugin()`, `getMenuId()`) and menu items carry the PDC key `aethermart:gui`, so other plugins such as Item-lock can recognise them.
 - **Central update checks**: with [HttpHub](https://github.com/clre20/HttpHub) installed, the update check is registered with HttpHub; otherwise AetherMart checks on its own.
