@@ -950,6 +950,8 @@ console:
   font-unusable: "pdf.yml 的字型檔無法使用：{name}"
   font-read-failed: "無法讀取字型 {name}，改用內建字型"
   claim-unreadable: "略過無法讀取的領取項目 #{id}：{reason}"
+  claim-restored: "關服前有 {count} 筆領取還沒發出，已寫回領取箱。"
+  claim-restore-failed: "無法寫回未發出的領取（玩家 {player}）：{content}，請手動補發。"
   daily-report-failed: "無法產生每日彙整：{reason}"
   shop-file-broken: "data/shop-items.yml 格式錯誤（已備份），修正前商店會是空的：{reason}"
   shop-product-broken: "略過分類 {category} 中格式錯誤的商品：{reason}"

@@ -21,7 +21,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
   - **落槌制**：結束時間到後每 5 分鐘敲一槌，有人加價就重新起算，第 3 槌成交（皆可設定）。
   - **違約處理**：得標者付不出錢時，禁止在 AetherMart 買賣 N 天，並處以得標價 X% 的罰金（系統回收）；不夠扣的部分記為欠款，付清前不能交易（下次交易自動扣款）；拍賣改由上一位出價者以他自己的出價成交。
   - **領取箱**：買到、得標、退回的物品一律進領取箱，不會掉在地上；收入與退款直接存入對應貨幣帳戶，只有入帳失敗才放進領取箱。
-  - **領取不會重複**：領取時先從資料庫移除（或扣減）這筆紀錄，成功後才發放；背包只放得下一部分時只領那部分，其餘留在領取箱；發放時背包已滿、入帳失敗或玩家離線，沒發出去的會重新放回領取箱。「全部領取」一筆完成才領下一筆。
+  - **領取不會重複**：領取時先從資料庫移除（或扣減）這筆紀錄，成功後才發放；背包只放得下一部分時只領那部分，其餘留在領取箱；發放時背包已滿、入帳失敗或玩家離線，沒發出去的會重新放回領取箱。「全部領取」一筆完成才領下一筆。關服或重載時，已從資料庫移除但還沒發出去的領取會先寫回領取箱。
   - **禁止販售**：管理員在介面中點物品加入，比對完整 NBT，連潛影盒、束口袋裡的物品也會檢查。
   - **休市與強制下架**：休市期間不能上架、購買或出價；強制下架時物品退回賣家，出價者都不會被扣款。
 - **Discord 通知（透過 DiscordLink 共用機器人）**
@@ -167,7 +167,7 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
   - **Knock-down**: after the end time the hammer knocks every 5 minutes; a new bid restarts the count and the 3rd knock sells (all configurable).
   - **Payment default**: a winner who can't pay is banned from trading on AetherMart for N days and fined X% of the winning bid (the fine goes to the system). Any unpaid part becomes debt, which blocks trading until paid (it's taken automatically at the next trade). The auction goes to the previous bidder at their own bid.
   - **Claim box**: bought, won and returned items always go to the claim box and are never dropped. Income and refunds go straight into the currency account; only failed deposits wait in the claim box.
-  - **No double claims**: a claim first removes (or reduces) the entry in the database and only then hands it out; if only part fits in the inventory, only that part is claimed and the rest stays in the claim box; anything that can't be delivered (full inventory, failed deposit, player left) goes back into the claim box. "Claim all" finishes one entry before starting the next.
+  - **No double claims**: a claim first removes (or reduces) the entry in the database and only then hands it out; if only part fits in the inventory, only that part is claimed and the rest stays in the claim box; anything that can't be delivered (full inventory, failed deposit, player left) goes back into the claim box. "Claim all" finishes one entry before starting the next. On shutdown or reload, claims already removed from the database but not yet handed out are written back to the claim box first.
   - **Banned items**: admins click items in the menu to ban them, matched on full NBT, including items inside shulker boxes and bundles.
   - **Market pause and force removal**: while paused, nobody can list, buy or bid. Force-removed items return to the seller and no bidder is charged.
 - **Discord notices (through DiscordLink's shared bot)**

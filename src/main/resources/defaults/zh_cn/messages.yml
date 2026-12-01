@@ -950,6 +950,8 @@ console:
   font-unusable: "pdf.yml 的字体文件无法使用：{name}"
   font-read-failed: "无法读取字体 {name}，改用内置字体"
   claim-unreadable: "跳过无法读取的领取项目 #{id}：{reason}"
+  claim-restored: "关服前有 {count} 笔领取还没发出，已写回领取箱。"
+  claim-restore-failed: "无法写回未发出的领取（玩家 {player}）：{content}，请手动补发。"
   daily-report-failed: "无法生成每日汇总：{reason}"
   shop-file-broken: "data/shop-items.yml 格式错误（已备份），修复前商店会是空的：{reason}"
   shop-product-broken: "跳过分类 {category} 中格式错误的商品：{reason}"

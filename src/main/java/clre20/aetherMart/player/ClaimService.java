@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** 領取箱：當下給不了的物品與錢都放這裡，物品永遠不會掉在地上。 */
 public final class ClaimService {
@@ -30,6 +32,13 @@ public final class ClaimService {
 
     private final AetherMart plugin;
     private final Map<UUID, List<ClaimEntry>> online = new HashMap<>();
+
+    /** 資料庫已刪除（或扣減）、但還沒在主執行緒發出去的領取；關服或重載時由 {@link #shutdown()} 寫回領取箱。 */
+    private record Pending(ClaimEntry entry, byte[] blob) {
+    }
+
+    private final Map<Long, Pending> inflight = new ConcurrentHashMap<>();
+    private final AtomicLong tokens = new AtomicLong();
 
     public ClaimService(AetherMart plugin) {
         this.plugin = plugin;
@@ -165,13 +174,20 @@ public final class ClaimService {
                 return;
             }
             e.busy = true;
-            plugin.db().submit(c -> deleteRow(c, id)).whenComplete((rows, err) -> sync(() -> {
+            long token = tokens.incrementAndGet();
+            Pending back = new Pending(ClaimEntry.money(owner, e.currency, e.amount, e.source), null);
+            plugin.db().submit(c -> deleteAndTrack(c, id, null, token, back)).whenComplete((rows, err) -> sync(() -> {
                 e.busy = false;
                 if (err != null || rows == null || rows != 1) {
                     done.accept(Result.UNAVAILABLE);
                     return;
                 }
                 l.remove(e);
+                if (inflight.remove(token) == null) {
+                    // 關服時已寫回領取箱
+                    done.accept(Result.UNAVAILABLE);
+                    return;
+                }
                 Player now = Bukkit.getPlayer(owner);
                 Currency c2 = plugin.currencies().get(e.currency);
                 if (now == null || c2 == null || !c2.available() || !c2.provider().deposit(now, e.amount)) {
@@ -194,7 +210,9 @@ public final class ClaimService {
         List<ItemStack> give = subtract(e.items, remaining);
         byte[] blob = remaining.isEmpty() ? null : ItemCodec.encodeList(remaining);
         e.busy = true;
-        plugin.db().submit(c -> remaining.isEmpty() ? deleteRow(c, id) : updateRow(c, id, blob)).whenComplete((rows, err) -> sync(() -> {
+        long token = tokens.incrementAndGet();
+        Pending back = new Pending(ClaimEntry.items(owner, give, e.source), ItemCodec.encodeList(give));
+        plugin.db().submit(c -> deleteAndTrack(c, id, remaining.isEmpty() ? null : blob, token, back)).whenComplete((rows, err) -> sync(() -> {
             e.busy = false;
             if (err != null || rows == null || rows != 1) {
                 done.accept(Result.UNAVAILABLE);
@@ -204,6 +222,11 @@ public final class ClaimService {
                 l.remove(e);
             } else {
                 e.items = remaining;
+            }
+            if (inflight.remove(token) == null) {
+                // 關服時已寫回領取箱
+                done.accept(Result.UNAVAILABLE);
+                return;
             }
             Player now = Bukkit.getPlayer(owner);
             List<ItemStack> undelivered = new ArrayList<>();
@@ -225,6 +248,45 @@ public final class ClaimService {
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTask(plugin, r);
         }
+    }
+
+    /**
+     * 在資料庫執行緒刪除（keep 為 null）或改成剩下的物品，成功時把要發的內容登記為待發放；
+     * 兩件事在同一個執行緒依序完成，關服時排在後面的 {@link #shutdown()} 一定看得到這筆登記。
+     */
+    private int deleteAndTrack(Connection c, long id, byte[] keep, long token, Pending back) throws SQLException {
+        int rows = keep == null ? deleteRow(c, id) : updateRow(c, id, keep);
+        if (rows == 1) {
+            inflight.put(token, back);
+        }
+        return rows;
+    }
+
+    /**
+     * 關服或重載時呼叫（在關閉資料庫之前、主執行緒）：資料庫已刪除但還沒發出去的領取，寫回領取箱。
+     * 這個工作排在資料庫佇列最後，前面已送出的刪除都會先完成並登記。
+     */
+    public void shutdown() {
+        try {
+            int restored = plugin.db().call(c -> {
+                int n = 0;
+                for (Map.Entry<Long, Pending> p : inflight.entrySet()) {
+                    insert(c, p.getValue().entry(), p.getValue().blob());
+                    inflight.remove(p.getKey());
+                    n++;
+                }
+                return n;
+            }, 30);
+            if (restored > 0) {
+                plugin.getLogger().info(clre20.aetherMart.config.ConsoleText.t("claim-restored", "count", restored));
+            }
+        } catch (Exception ex) {
+            for (Pending p : inflight.values()) {
+                plugin.getLogger().severe(clre20.aetherMart.config.ConsoleText.t("claim-restore-failed",
+                        "player", p.entry().owner, "content", describe(p.entry())));
+            }
+        }
+        inflight.clear();
     }
 
     private static int deleteRow(Connection c, long id) throws SQLException {

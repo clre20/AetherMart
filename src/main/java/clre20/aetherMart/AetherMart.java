@@ -278,6 +278,7 @@ public final class AetherMart extends JavaPlugin {
         }
         renderer.close();
         players.clear();
+        claims.shutdown();
         claims.clear();
         db.close();
         activity.log("SYSTEM", "AetherMart disabled");
