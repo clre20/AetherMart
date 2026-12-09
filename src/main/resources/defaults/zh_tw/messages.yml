@@ -886,6 +886,9 @@ discord:
       line: "• {time} {type} {amount}"
       more: "…另有 {count} 筆，請見 PDF"
   admin:
+    listed:
+      title: "拍賣上架"
+      description: "#A-{id}（{mode}）{player} 上架，價格 {price}，結束時間 {ends}\n物品：{items}"
     shop-purchase:
       title: "系統商店購買"
       description: "{player} 購買 {item} x{amount}，支付 {price}"
@@ -941,6 +944,12 @@ console:
   debug-receipt-failed: "測試收據產生失敗"
   discord-send-error: "Discord 通知發送錯誤"
   discord-receipt-error: "Discord 收據發送錯誤"
+  discord-link-missing: "沒有安裝 DiscordLink，不會發送 Discord 通知"
+  discord-link-mode-result: "已接上 DiscordLink（發送失敗時會顯示原因）"
+  discord-link-mode-legacy: "已接上 DiscordLink，但版本早於 1.12.1，發送失敗時看不到原因；建議更新 DiscordLink"
+  discord-link-incompatible: "DiscordLink 版本不相容，停用 Discord 通知"
+  daily-report-dropped: "每日彙整沒有送到 Discord 管理員頻道：{reason}"
+  admin-notice-dropped: "管理員頻道通知送不出去（10 分鐘內只提示一次）：{reason}"
   item-names-failed: "無法載入 {language} 的物品名稱，改用英文：{reason}"
   item-names-downloaded: "已下載 {version} 的 {language} 物品名稱"
   activity-write-failed: "無法寫入紀錄檔"

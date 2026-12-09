@@ -27,7 +27,7 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
 - **Discord 通知（透過 DiscordLink 共用機器人）**
   - **個人私訊 PDF**：購買、得標、賣出、上架、下架、流標、被超過、違約都會產生一份 PDF 明細；玩家可在個人設定頁逐項開關（違約通知無法關閉）。
   - **每日收據**：系統商店購買、拍賣購買、得標、賣出不再一筆一則，改在每日結算時間每人寄一則，附當天所有收據合併的 PDF；結算時一位一位產生、間隔寄出，不會在結算時間一次處理完（可在 `discord.personal.daily-receipts` 關閉，改回即時）。
-  - **管理員頻道**：每筆交易即時卡片（可關閉）＋每日結算時間送出每日彙整 PDF。
+  - **管理員頻道**：每筆交易與拍賣上架的即時卡片（可關閉）＋每日結算時間送出每日彙整 PDF。
   - **尖峰合併與限速**：通知排隊慢慢送，佇列過長時同一人的通知合併成一則，避免卡住或被 Discord 限流。
   - **共用機器人與綁定查詢**：全面介接 [DiscordLinkAPI](https://github.com/clre20/Discord-link)，直接使用伺服器現有的 Discord 機器人連線發送私訊（含 PDF 附件）、頻道訊息與即時查詢綁定，大幅瘦身 12MB+ 並節省 15 條背景執行緒。
   - **綁定檢查**：可設定未綁定 Discord 時不能購買或上架。
@@ -105,13 +105,13 @@ currencies:
 ```yaml
 # config.yml
 discord:
-  enabled: true
   admin:
     channel-id: "123456789012345678"
     daily-summary:
       time: "00:00"
 ```
 > 註：Discord 機器人 Token 與連線由 DiscordLink 統一管理，AetherMart 透過 DiscordLinkAPI 自動共用連線，無須重複填寫 Token。
+> 建議使用 DiscordLink **1.12.1 以上**：發送失敗時會依原因處理（對方關閉私訊、頻道不存在、沒有權限會直接放棄，連線問題會重試），每日彙整送不出去時後台也會顯示原因。舊版 DiscordLink 仍可使用，但看不到失敗原因。沒裝 DiscordLink 時 AetherMart 照常運作，只是不發 Discord 通知。
 
 ### 5. 玩家建立拍賣
 
@@ -173,7 +173,7 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
 - **Discord notices (through DiscordLink's shared bot)**
   - **Personal DMs with a PDF** for purchases, wins, sales, listings, removals, expiries, outbids and penalties. Players can toggle each type in their settings (penalty notices can't be turned off).
   - **Daily receipts**: shop purchases, auction purchases, wins and sales aren't sent one by one; at the settlement time each player gets one DM with a combined PDF of the day's receipts. Players are processed one at a time with a gap, so the settlement time isn't a spike (`discord.personal.daily-receipts` turns this off and goes back to instant notices).
-  - **Admin channel**: a card for every trade (optional) and a daily summary PDF at the settlement time.
+  - **Admin channel**: a card for every trade and new auction listing (optional) and a daily summary PDF at the settlement time.
   - **Peak merging and rate limiting**: notices are queued and sent gradually; when the queue grows, a player's notices are merged into one, so nothing stalls or hits Discord's rate limits.
   - **Shared bot and link lookups**: uses [DiscordLinkAPI](https://github.com/clre20/Discord-link) to send DMs (with PDF attachments) and channel messages and to look up links over the server's existing Discord bot connection, which saves 12 MB+ and 15 background threads.
   - **Link check**: buying or listing can require a linked Discord account.
@@ -251,13 +251,13 @@ currencies:
 ```yaml
 # config.yml
 discord:
-  enabled: true
   admin:
     channel-id: "123456789012345678"
     daily-summary:
       time: "00:00"
 ```
 > The bot token and connection are managed by DiscordLink; AetherMart shares that connection through DiscordLinkAPI, so no token is needed here.
+> DiscordLink **1.12.1 or newer** is recommended: failed sends are handled by reason (closed DMs, missing channels and missing permissions are dropped, connection problems are retried), and the console shows why a daily report could not be delivered. Older DiscordLink versions still work but give no failure reason. Without DiscordLink, AetherMart runs normally and simply sends no Discord notices.
 
 ### 5. Players create auctions
 

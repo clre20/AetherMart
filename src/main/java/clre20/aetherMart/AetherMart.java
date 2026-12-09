@@ -123,7 +123,7 @@ public final class AetherMart extends JavaPlugin {
             guard = new TradeGuard(this);
             receipts = new ReceiptFactory(this);
             renderer = new PdfRenderer(this, () -> pdf, () -> config.language);
-            bot = new DiscordBot(getLogger());
+            bot = new DiscordBot(this);
             links = new LinkReader(this);
             dailyReceipts = new DailyReceipts(this);
             notifier = new Notifier(this);
@@ -154,9 +154,7 @@ public final class AetherMart extends JavaPlugin {
             cmd.setTabCompleter(mc);
         }
 
-        bot.apply(config.token);
         notifier.start();
-        links.start();
         daily.start();
         dailyReceipts.start();
         Bukkit.getScheduler().runTaskTimer(this, this::tickMenus, 20L, 20L);
@@ -228,16 +226,12 @@ public final class AetherMart extends JavaPlugin {
                 auctions.refreshSearchText();
             }, 100L);
         }
-        bot.apply(config.token);
         currencies.checkAll(messages);
     }
 
     private void tickMenus() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             InventoryHolder h = p.getOpenInventory().getTopInventory().getHolder(false);
-            if (h instanceof clre20.aetherMart.gui.Menu) {
-                links.watchUnlinked(p);
-            }
             if (h instanceof Tickable t) {
                 try {
                     t.tick();
@@ -265,8 +259,6 @@ public final class AetherMart extends JavaPlugin {
         auctions.shutdown();
         shop.saveNow();
         notifier.shutdown();
-        bot.shutdown();
-        links.shutdown();
         if (updates != null) {
             updates.shutdown();
         }

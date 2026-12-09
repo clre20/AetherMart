@@ -1,45 +1,50 @@
 package clre20.aetherMart.discord;
 
-import clre20.discordLink.api.DiscordLinkAPI;
-import net.dv8tion.jda.api.JDA;
+import clre20.aetherMart.AetherMart;
+import clre20.aetherMart.config.ConsoleText;
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
 
-import java.util.logging.Logger;
+import java.util.logging.Level;
 
 /**
- * AetherMart Discord 機器人通道：
- * 全面改由共用 DiscordLink 對外開放的 Bot API，不再自行打包 JDA 或開啟背景連線線程。
+ * Discord 機器人通道：一律透過 DiscordLink 共用的機器人，AetherMart 自己不連線。
+ * 沒裝 DiscordLink 時 port 為 null，不會載入任何 DiscordLink／JDA 類別。
  */
 public final class DiscordBot {
 
-    private final Logger logger;
+    private final DiscordPort port;
 
-    public DiscordBot(Logger logger) {
-        this.logger = logger;
+    public DiscordBot(AetherMart plugin) {
+        this.port = connect(plugin);
     }
 
-    public boolean ready() {
-        return DiscordLinkAPI.isAvailable() && DiscordLinkAPI.isBotReady();
-    }
-
-    public JDA jda() {
-        if (!DiscordLinkAPI.isAvailable()) {
+    private static DiscordPort connect(AetherMart plugin) {
+        if (Bukkit.getPluginManager().getPlugin("DiscordLink") == null) {
+            plugin.getLogger().info(ConsoleText.t("discord-link-missing"));
             return null;
         }
-        Plugin p = Bukkit.getPluginManager().getPlugin("AetherMart");
-        return DiscordLinkAPI.getJda(p);
+        try {
+            DiscordPort p = new clre20.aetherMart.discord.link.LinkPort(plugin);
+            plugin.getLogger().info(ConsoleText.t("result".equals(p.mode()) ? "discord-link-mode-result" : "discord-link-mode-legacy"));
+            return p;
+        } catch (LinkageError | RuntimeException e) {
+            plugin.getLogger().log(Level.WARNING, ConsoleText.t("discord-link-incompatible"), e);
+            return null;
+        }
     }
 
+    /** 有 DiscordLink 可用（不一定已連線）。 */
     public boolean configured() {
-        return DiscordLinkAPI.isAvailable();
+        return port != null && port.available();
     }
 
-    public void apply(String newToken) {
-        // 不需要個別 Token，由 DiscordLink 統一管理
+    /** 機器人已連線，可以發送。 */
+    public boolean ready() {
+        return port != null && port.ready();
     }
 
-    public void shutdown() {
-        // 無常駐背景連線線程，由 DiscordLink 統籌生命週期
+    /** 沒裝 DiscordLink 時為 null。 */
+    public DiscordPort port() {
+        return port;
     }
 }

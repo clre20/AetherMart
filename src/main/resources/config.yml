@@ -40,12 +40,12 @@ chat-input:
   cancel-word: "取消"
 
 discord:
-  # 機器人 Token；留空 = 不發任何 Discord 通知
-  token: ""
+  # 機器人與 Token 由 DiscordLink 統一管理（需要 DiscordLink 1.12.1 以上才看得到失敗原因）；
+  # 沒裝 DiscordLink 時不發任何 Discord 通知
   admin:
     # 管理員頻道 ID
     channel-id: ""
-    # 每筆交易發一張即時卡片
+    # 每筆交易（含拍賣上架）發一張即時卡片
     per-trade: true
     daily-summary:
       enabled: true

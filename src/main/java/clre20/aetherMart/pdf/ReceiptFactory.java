@@ -149,6 +149,7 @@ public final class ReceiptFactory {
         Map<String, String> vars = Vars.of("player", a.sellerName, "id", a.id, "mode", mode(a), "price", c.format(a.price),
                 "items", plugin.auctions().summary(a), "ends", time(a.endsAt), "receipt", a.listReceipt);
         plugin.notifier().personal(a.seller, a.sellerName, PlayerData.N_LISTED, "discord.dm.listed", vars, r);
+        plugin.notifier().admin("discord.admin.listed", vars);
     }
 
     public void outbid(Auction a, Auction.Bid prev, BigDecimal newAmount, BigDecimal nextMin) {

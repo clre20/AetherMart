@@ -29,7 +29,6 @@ public final class MainConfig {
     public String cancelWord;
     public boolean bedrockFixedTitle;
 
-    public String token;
     public String adminChannel;
     public boolean adminPerTrade;
     public boolean dailyEnabled;
@@ -108,7 +107,6 @@ public final class MainConfig {
         cancelWord = c.getString("chat-input.cancel-word", "取消");
         bedrockFixedTitle = c.getBoolean("bedrock.fixed-title", true);
 
-        token = c.getString("discord.token", "").trim();
         adminChannel = c.getString("discord.admin.channel-id", "").trim();
         adminPerTrade = c.getBoolean("discord.admin.per-trade", true);
         dailyEnabled = c.getBoolean("discord.admin.daily-summary.enabled", true);

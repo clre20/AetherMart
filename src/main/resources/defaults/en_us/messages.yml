@@ -886,6 +886,9 @@ discord:
       line: "• {time} {type} {amount}"
       more: "…and {count} more in the PDF"
   admin:
+    listed:
+      title: "Auction listed"
+      description: "#A-{id} ({mode}) listed by {player} at {price}, ending {ends}\nItems: {items}"
     shop-purchase:
       title: "System shop purchase"
       description: "{player} bought {item} x{amount} for {price}"
@@ -941,6 +944,12 @@ console:
   debug-receipt-failed: "Debug receipt failed"
   discord-send-error: "Discord sender error"
   discord-receipt-error: "Discord receipt sender error"
+  discord-link-missing: "DiscordLink is not installed; Discord notices are off"
+  discord-link-mode-result: "Connected to DiscordLink (send failures show their reason)"
+  discord-link-mode-legacy: "Connected to DiscordLink older than 1.12.1; send failures will not show a reason. Please update DiscordLink"
+  discord-link-incompatible: "DiscordLink version is not compatible; Discord notices are off"
+  daily-report-dropped: "The daily report was not delivered to the Discord admin channel: {reason}"
+  admin-notice-dropped: "Admin channel notices are failing (shown at most once per 10 minutes): {reason}"
   item-names-failed: "Cannot load {language} item names, using English: {reason}"
   item-names-downloaded: "Downloaded {language} item names for {version}"
   activity-write-failed: "Cannot write activity log"

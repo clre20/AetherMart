@@ -16,6 +16,12 @@ public final class Notice {
 
     public transient volatile long id;
     public transient volatile long retryAt;
+    /** 已從佇列移除；資料列 id 還沒回來時，等 id 回來再刪。 */
+    transient volatile boolean gone;
+    /** 分檔寄送時已送出的份數，重試時從這裡接著送。 */
+    transient int sentParts;
+    /** Discord 回附件太大時改成不附檔重送。 */
+    transient boolean noFile;
     public String target;
     public String player;
     public String playerName;

@@ -6,7 +6,7 @@
 
     <groupId>clre20</groupId>
     <artifactId>AetherMart</artifactId>
-    <version>1.5.6</version>
+    <version>1.5.8</version>
     <packaging>jar</packaging>
 
     <name>AetherMart</name>
@@ -134,7 +134,7 @@
         <dependency>
             <groupId>clre20</groupId>
             <artifactId>DiscordLink</artifactId>
-            <version>1.9.4</version>
+            <version>1.12.1</version>
             <scope>provided</scope>
         </dependency>
         <dependency>

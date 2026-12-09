@@ -1,24 +1,15 @@
 package clre20.aetherMart.discord;
 
 import clre20.aetherMart.AetherMart;
+import clre20.aetherMart.config.ConsoleText;
 import clre20.aetherMart.pdf.Receipt;
 import clre20.aetherMart.util.TimeUtil;
 import clre20.aetherMart.util.Vars;
-import clre20.discordLink.api.DiscordLinkAPI;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.dv8tion.jda.api.EmbedBuilder;
-import net.dv8tion.jda.api.JDA;
-import net.dv8tion.jda.api.entities.MessageEmbed;
-import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.entities.channel.middleman.GuildMessageChannel;
-import net.dv8tion.jda.api.exceptions.ErrorResponseException;
-import net.dv8tion.jda.api.requests.ErrorResponse;
-import net.dv8tion.jda.api.utils.FileUpload;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.multipdf.Splitter;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.bukkit.Bukkit;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -30,6 +21,7 @@ import java.sql.Statement;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,32 +30,45 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 
 /**
- * Discord 通知佇列：所有通知先排入（存在 SQLite），單一發送執行緒依序送出。
+ * Discord 通知佇列：所有通知先排入（存在資料庫），單一發送執行緒依序送出。
+ * <ul>
+ *   <li>個人私訊、管理員（每筆交易卡片＋每日彙整）、每日收據分成三條佇列，互不阻塞；個人與管理員輪流送。</li>
+ *   <li>每次挑「已到重試時間」的第一則，不會因為最前面那則在等重試就整條卡住。</li>
+ *   <li>失敗依 DiscordLink 回的原因處理：不會成功的（關私訊、沒權限、頻道不存在）直接放棄，其他的退避重試。</li>
+ * </ul>
  * 平時每則間隔 send-interval-ms；佇列超過 peak-threshold 時進入尖峰模式，同一人 merge-window 內的通知合併成一則（PDF 合併成一份）。
+ * 這個類別不引用 DiscordLink 或 JDA，沒裝 DiscordLink 時也能載入。
  */
 public final class Notifier {
 
-    private static final long PERSONAL_EXPIRE = 24 * 3_600_000L;
-    private static final int MAX_ATTEMPTS = 3;
+    private static final long EXPIRE_MS = 24 * 3_600_000L;
     private static final long MAX_FILE = 8L * 1024 * 1024;
     /** 單一玩家排隊中的私訊上限（防止反覆上架／下架灌爆佇列）。 */
     private static final int MAX_PER_PLAYER = 30;
-    /** 整個佇列的上限；超過時只收管理員與每日彙整。 */
+    /** 每條佇列的上限；超過時只收違約、每日彙整與每日收據。 */
     private static final int MAX_QUEUE = 5000;
+    /** 每次 tick 最多清掉幾則過期通知，避免一次刪太多。 */
+    private static final int EXPIRE_PER_TICK = 50;
+    private static final int DETAIL_LINES = 10;
+    private static final long ADMIN_WARN_GAP = 10 * 60_000L;
+    /** 測試用：-Daethermart.debug.dryRunReceipts=true 時每日收據不真的寄，PDF 存到 debug-receipts/（平常不需要）。 */
+    private static final boolean DRY_RUN = Boolean.getBoolean("aethermart.debug.dryRunReceipts");
 
     private final AetherMart plugin;
     private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
+    /** 個人私訊。 */
     private final Deque<Notice> queue = new ConcurrentLinkedDeque<>();
+    /** 管理員頻道：每筆交易卡片與每日彙整。 */
+    private final Deque<Notice> adminQueue = new ConcurrentLinkedDeque<>();
     /** 每日收據另外排隊，依 daily-receipts.interval-ms 一位一位寄，不擋其他通知。 */
     private final Deque<Notice> receiptQueue = new ConcurrentLinkedDeque<>();
-    private static final int RECEIPT_ATTEMPTS = 5;
-    private static final int DETAIL_LINES = 10;
     private long lastReceiptRun;
-    /** 測試用：-Daethermart.debug.dryRunReceipts=true 時每日收據不真的寄，PDF 存到 debug-receipts/（平常不需要）。 */
-    private static final boolean DRY_RUN = Boolean.getBoolean("aethermart.debug.dryRunReceipts");
+    private boolean adminTurn;
+    private long lastAdminWarn;
     private ScheduledExecutorService sender;
 
     public Notifier(AetherMart plugin) {
@@ -81,14 +86,14 @@ public final class Notifier {
                         n.attempts = rs.getInt(3);
                         out.add(n);
                     } catch (RuntimeException e) {
-                        plugin.getLogger().warning(clre20.aetherMart.config.ConsoleText.t("notice-unreadable", "id", rs.getLong(1)));
+                        plugin.getLogger().warning(ConsoleText.t("notice-unreadable", "id", rs.getLong(1)));
                     }
                 }
             }
             return out;
         }, 30);
         for (Notice n : list) {
-            (Notice.RECEIPTS.equals(n.target) ? receiptQueue : queue).add(n);
+            queueOf(n).add(n);
         }
     }
 
@@ -105,7 +110,18 @@ public final class Notifier {
     }
 
     public int size() {
-        return queue.size() + receiptQueue.size();
+        return queue.size() + adminQueue.size() + receiptQueue.size();
+    }
+
+    private Deque<Notice> queueOf(Notice n) {
+        if (n.target == null) {
+            return queue;
+        }
+        return switch (n.target) {
+            case Notice.RECEIPTS -> receiptQueue;
+            case Notice.ADMIN, Notice.DAILY -> adminQueue;
+            default -> queue;
+        };
     }
 
     // ---------------- 排入 ----------------
@@ -116,7 +132,7 @@ public final class Notifier {
 
     public void personal(UUID player, String name, int flag, String key, Map<String, String> vars, Receipt receipt) {
         debugDump(receipt);
-        if (!plugin.config().personalEnabled || !botConfigured() || Bukkit.getPluginManager().getPlugin("DiscordLink") == null) {
+        if (!plugin.config().personalEnabled || !botConfigured()) {
             return;
         }
         if (receipt != null && plugin.dailyReceipts().handles(key)) {
@@ -154,15 +170,15 @@ public final class Notifier {
         if (receipt == null || !Boolean.getBoolean("aethermart.debug.receipts")) {
             return;
         }
-        java.io.File dir = new java.io.File(plugin.getDataFolder(), "debug-receipts");
+        File dir = new File(plugin.getDataFolder(), "debug-receipts");
         String gen = generated();
         plugin.worker().execute(() -> {
             try {
-                java.nio.file.Files.createDirectories(dir.toPath());
+                Files.createDirectories(dir.toPath());
                 byte[] data = plugin.renderer().receipt(receipt, gen);
-                java.nio.file.Files.write(new java.io.File(dir, receipt.kind + "-" + receipt.number + ".pdf").toPath(), data);
+                Files.write(new File(dir, receipt.kind + "-" + receipt.number + ".pdf").toPath(), data);
             } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("debug-receipt-failed"), e);
+                plugin.getLogger().log(Level.WARNING, ConsoleText.t("debug-receipt-failed"), e);
             }
         });
     }
@@ -175,7 +191,7 @@ public final class Notifier {
         n.target = Notice.ADMIN;
         n.key = key;
         n.vars.putAll(vars);
-        if (queue.size() >= MAX_QUEUE * 2) {
+        if (adminQueue.size() >= MAX_QUEUE) {
             plugin.activity().log("DISCORD", "skipped admin " + key + " (queue limit)");
             return;
         }
@@ -183,7 +199,12 @@ public final class Notifier {
     }
 
     public void daily(String fileName, Map<String, String> vars, boolean empty) {
-        if (!botConfigured() || plugin.config().adminChannel.isEmpty()) {
+        if (!botConfigured()) {
+            plugin.activity().log("DISCORD", "daily report not queued: DiscordLink not available");
+            return;
+        }
+        if (plugin.config().adminChannel.isEmpty()) {
+            plugin.activity().log("DISCORD", "daily report not queued: discord.admin.channel-id is empty");
             return;
         }
         Notice n = new Notice();
@@ -209,7 +230,7 @@ public final class Notifier {
     private void enqueue(Notice n) {
         n.created = System.currentTimeMillis();
         String json = gson.toJson(n);
-        (Notice.RECEIPTS.equals(n.target) ? receiptQueue : queue).add(n);
+        queueOf(n).add(n);
         plugin.db().submit(c -> {
             try (PreparedStatement ps = c.prepareStatement("INSERT INTO notify_queue(created,target,player,kind,payload,attempts) VALUES(?,?,?,?,?,0)",
                     Statement.RETURN_GENERATED_KEYS)) {
@@ -223,7 +244,12 @@ public final class Notifier {
                     return rs.next() ? rs.getLong(1) : 0L;
                 }
             }
-        }).thenAccept(id -> n.id = id);
+        }).thenAccept(id -> {
+            n.id = id;
+            if (n.gone) {
+                deleteRow(id);
+            }
+        });
         plugin.activity().log("DISCORD", "queued " + n.target + " " + n.key + (n.playerName == null ? "" : " to " + n.playerName));
     }
 
@@ -233,75 +259,146 @@ public final class Notifier {
         try {
             tick();
         } catch (Throwable t) {
-            plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("discord-send-error"), t);
+            plugin.getLogger().log(Level.WARNING, ConsoleText.t("discord-send-error"), t);
         }
     }
 
+    /** 個人與管理員佇列輪流，每次送一則（或尖峰時合併的一組）。 */
     private void tick() {
         if (!plugin.bot().ready()) {
             return;
         }
-        Notice head = queue.peek();
-        if (head == null) {
-            return;
-        }
         long now = System.currentTimeMillis();
-        if (head.retryAt > now) {
-            return;
+        Deque<Notice> first = adminTurn ? adminQueue : queue;
+        Deque<Notice> second = adminTurn ? queue : adminQueue;
+        adminTurn = !adminTurn;
+        Notice head = pick(first, now);
+        Deque<Notice> from = first;
+        if (head == null) {
+            head = pick(second, now);
+            from = second;
         }
-        if (!Notice.DAILY.equals(head.target) && now - head.created > PERSONAL_EXPIRE) {
-            drop(head, "expired (older than 24h)");
+        if (head == null) {
             return;
         }
         List<Notice> group = new ArrayList<>();
         group.add(head);
-        if (queue.size() > plugin.config().peakThreshold && !Notice.DAILY.equals(head.target)) {
-            long until = head.created + plugin.config().mergeWindowMs;
-            for (Notice n : queue) {
-                if (n != head && n.created <= until && n.groupKey().equals(head.groupKey())) {
-                    group.add(n);
+        if (Notice.PERSONAL.equals(head.target) || Notice.ADMIN.equals(head.target)) {
+            if (from.size() > plugin.config().peakThreshold) {
+                long until = head.created + plugin.config().mergeWindowMs;
+                String key = head.groupKey();
+                for (Notice n : from) {
+                    if (n != head && n.retryAt <= now && n.created <= until && key.equals(n.groupKey())) {
+                        group.add(n);
+                    }
                 }
             }
         }
+        SendOutcome out;
         try {
-            boolean done = switch (head.target) {
+            out = switch (head.target) {
                 case Notice.PERSONAL -> sendPersonal(group);
                 case Notice.ADMIN -> sendAdmin(group);
-                default -> sendDaily(head);
+                case Notice.DAILY -> sendDaily(head);
+                default -> SendOutcome.drop("unknown target " + head.target);
             };
-            if (done) {
+        } catch (TimeoutException e) {
+            out = SendOutcome.retry("timed out waiting for DiscordLink");
+        } catch (Exception e) {
+            out = SendOutcome.retry(e.toString());
+        }
+        handle(group, out);
+    }
+
+    /** 挑第一則已到重試時間的通知；順手清掉過期的（每日彙整不會過期）。 */
+    private Notice pick(Deque<Notice> from, long now) {
+        int expired = 0;
+        for (Iterator<Notice> it = from.iterator(); it.hasNext(); ) {
+            Notice n = it.next();
+            if (!Notice.DAILY.equals(n.target) && now - n.created > EXPIRE_MS) {
+                if (expired++ < EXPIRE_PER_TICK) {
+                    drop(n, "expired (older than 24h)");
+                }
+                continue;
+            }
+            if (n.retryAt <= now) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    private void handle(List<Notice> group, SendOutcome out) {
+        if (out == null || group.isEmpty()) {
+            return;
+        }
+        Notice head = group.get(0);
+        switch (out.kind()) {
+            case SENT -> {
                 for (Notice n : group) {
                     remove(n);
                 }
                 plugin.activity().log("DISCORD", "sent " + head.target + " " + head.key + (group.size() > 1 ? " (merged " + group.size() + ")" : "")
                         + (head.playerName == null ? "" : " to " + head.playerName));
             }
-        } catch (ErrorResponseException e) {
-            ErrorResponse r = e.getErrorResponse();
-            if (r == ErrorResponse.CANNOT_SEND_TO_USER || r == ErrorResponse.UNKNOWN_USER || r == ErrorResponse.UNKNOWN_CHANNEL
-                    || r == ErrorResponse.MISSING_ACCESS || r == ErrorResponse.MISSING_PERMISSIONS) {
+            case DROP -> {
                 for (Notice n : group) {
-                    drop(n, "Discord refused: " + r.name());
+                    drop(n, out.reason());
                 }
-            } else {
-                retry(group, e.getMessage());
             }
-        } catch (Exception e) {
-            retry(group, e.toString());
+            case TOO_LARGE -> {
+                // 不附檔重送；本身就沒附件的話就放棄
+                boolean hadFile = false;
+                for (Notice n : group) {
+                    if (!n.noFile) {
+                        n.noFile = true;
+                        hadFile = true;
+                    }
+                }
+                if (hadFile) {
+                    plugin.activity().log("DISCORD", head.target + " " + head.key + ": attachment rejected, resending without it: " + out.reason());
+                    retry(group, out.reason());
+                } else {
+                    for (Notice n : group) {
+                        drop(n, out.reason());
+                    }
+                }
+            }
+            case RETRY -> retry(group, out.reason());
         }
+    }
+
+    private static int maxAttempts(Notice n) {
+        return switch (n.target == null ? "" : n.target) {
+            case Notice.DAILY -> 12;
+            case Notice.ADMIN, Notice.RECEIPTS -> 5;
+            default -> 3;
+        };
+    }
+
+    private static long backoff(Notice n) {
+        long ms = switch (n.target == null ? "" : n.target) {
+            case Notice.DAILY, Notice.RECEIPTS -> 60_000L * n.attempts;
+            case Notice.ADMIN -> 10_000L * n.attempts;
+            default -> 5_000L * n.attempts;
+        };
+        return Math.min(ms, 10 * 60_000L);
     }
 
     private void retry(List<Notice> group, String why) {
         for (Notice n : group) {
             n.attempts++;
-            boolean receipts = Notice.RECEIPTS.equals(n.target);
-            int max = receipts ? RECEIPT_ATTEMPTS : MAX_ATTEMPTS;
+            int max = maxAttempts(n);
             if (n.attempts >= max) {
                 drop(n, "failed " + max + " times: " + why);
-            } else {
-                n.retryAt = System.currentTimeMillis() + (receipts ? 60_000L : 5000L) * n.attempts;
-                long id = n.id;
-                int attempts = n.attempts;
+                continue;
+            }
+            n.retryAt = System.currentTimeMillis() + backoff(n);
+            plugin.activity().log("DISCORD", "retry " + n.attempts + "/" + max + " " + n.target + " " + n.key
+                    + (n.playerName == null ? "" : " to " + n.playerName) + ": " + why);
+            long id = n.id;
+            int attempts = n.attempts;
+            if (id > 0) {
                 plugin.db().execute(c -> {
                     try (PreparedStatement ps = c.prepareStatement("UPDATE notify_queue SET attempts=? WHERE id=?")) {
                         ps.setInt(1, attempts);
@@ -319,21 +416,35 @@ public final class Notifier {
             plugin.dailyReceipts().delete(n.player, n.from, n.to);
         }
         plugin.activity().log("DISCORD", "dropped " + n.target + " " + n.key + (n.playerName == null ? "" : " to " + n.playerName) + ": " + why);
+        if (Notice.DAILY.equals(n.target)) {
+            plugin.getLogger().warning(ConsoleText.t("daily-report-dropped", "reason", why));
+        } else if (Notice.ADMIN.equals(n.target)) {
+            long now = System.currentTimeMillis();
+            if (now - lastAdminWarn > ADMIN_WARN_GAP) {
+                lastAdminWarn = now;
+                plugin.getLogger().warning(ConsoleText.t("admin-notice-dropped", "reason", why));
+            }
+        }
     }
 
     private void remove(Notice n) {
-        if (!queue.remove(n)) {
+        n.gone = true;
+        if (!queue.remove(n) && !adminQueue.remove(n)) {
             receiptQueue.remove(n);
         }
-        long id = n.id;
-        if (id > 0) {
-            plugin.db().execute(c -> {
-                try (PreparedStatement ps = c.prepareStatement("DELETE FROM notify_queue WHERE id=?")) {
-                    ps.setLong(1, id);
-                    ps.executeUpdate();
-                }
-            });
+        deleteRow(n.id);
+    }
+
+    private void deleteRow(long id) {
+        if (id <= 0) {
+            return;
         }
+        plugin.db().execute(c -> {
+            try (PreparedStatement ps = c.prepareStatement("DELETE FROM notify_queue WHERE id=?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+        });
     }
 
     private String generated() {
@@ -341,22 +452,51 @@ public final class Notifier {
                 + "（" + plugin.config().zone.getId() + "）";
     }
 
-    private MessageEmbed embed(String key, Map<String, String> vars, Color color) {
-        EmbedBuilder eb = new EmbedBuilder();
-        eb.setTitle(cut(plugin.messages().plain(key + ".title", vars), 256));
-        eb.setDescription(cut(plugin.messages().plain(key + ".description", vars), 4000));
-        eb.setColor(color);
-        eb.setFooter(cut(plugin.messages().plain("discord.footer", Vars.of("server", plugin.pdf().serverName())), 2000));
-        eb.setTimestamp(java.time.Instant.now());
-        return eb.build();
+    private OutMessage message(String key, Map<String, String> vars, Color color, List<OutMessage.Attachment> files) {
+        return new OutMessage(plugin.messages().plain(key + ".title", vars), plugin.messages().plain(key + ".description", vars), color,
+                plugin.messages().plain("discord.footer", Vars.of("server", plugin.pdf().serverName())), files);
     }
 
-    private static String cut(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max - 1) + "…";
+    private DiscordPort port() {
+        DiscordPort p = plugin.bot().port();
+        if (p == null) {
+            throw new IllegalStateException("DiscordLink not available");
+        }
+        return p;
     }
 
-    /** 個人私訊（一則或尖峰合併的多則）。 */
-    private boolean sendPersonal(List<Notice> group) throws Exception {
+    private static long waitSeconds(List<OutMessage.Attachment> files) {
+        return files == null || files.isEmpty() ? 20 : 60;
+    }
+
+    private SendOutcome await(java.util.concurrent.CompletableFuture<SendOutcome> f, List<OutMessage.Attachment> files) throws Exception {
+        SendOutcome out = f.get(waitSeconds(files), TimeUnit.SECONDS);
+        return out == null ? SendOutcome.retry("no result") : out;
+    }
+
+    /**
+     * 送出一則嵌入＋附件；附件不只一份時第一份跟嵌入一起送，其餘一份一則，
+     * 中途失敗時記下已送的份數，重試從下一份接著送。
+     */
+    private SendOutcome deliver(Notice n, OutMessage first, List<OutMessage.Attachment> parts, UUID dmPlayer, String channelId) throws Exception {
+        DiscordPort port = port();
+        List<OutMessage.Attachment> files = n.noFile || parts == null ? List.of() : parts;
+        int total = Math.max(1, files.size());
+        for (int i = n.sentParts; i < total; i++) {
+            List<OutMessage.Attachment> one = files.isEmpty() ? List.of() : List.of(files.get(i));
+            OutMessage m = i == 0 ? new OutMessage(first.title(), first.description(), first.color(), first.footer(), one)
+                    : OutMessage.fileOnly(files.get(i));
+            SendOutcome out = await(dmPlayer != null ? port.direct(dmPlayer, m) : port.channel(channelId, m), one);
+            if (!out.ok()) {
+                return out;
+            }
+            n.sentParts = i + 1;
+        }
+        return SendOutcome.sent();
+    }
+
+    /** 個人私訊（一則或尖峰合併的多則）。回傳 null 表示這組已處理完（全被玩家關掉或沒綁定）。 */
+    private SendOutcome sendPersonal(List<Notice> group) throws Exception {
         Notice head = group.get(0);
         UUID player = UUID.fromString(head.player);
         int disabled = plugin.players().disabledNotifyDb(player).get(10, TimeUnit.SECONDS);
@@ -369,59 +509,102 @@ public final class Notifier {
                 keep.add(n);
             }
         }
+        group.clear();
+        group.addAll(keep);
         if (keep.isEmpty()) {
-            return false;
+            return null;
         }
         Optional<String> dc = plugin.links().discordId(player);
         if (dc.isEmpty()) {
-            for (Notice n : keep) {
-                drop(n, "player has no Discord link");
-            }
-            return false;
+            return SendOutcome.drop("player has no Discord link");
         }
-        JDA jda = plugin.bot().jda();
-        if (jda == null) {
-            throw new IllegalStateException("bot not connected");
-        }
-        MessageEmbed embed;
-        byte[] pdf;
-        String fileName;
+        OutMessage msg;
+        List<OutMessage.Attachment> files = new ArrayList<>();
         if (keep.size() == 1) {
             Notice n = keep.get(0);
             Color color = n.receipt == null ? plugin.pdf().theme() : plugin.pdf().type(n.receipt.kind).color();
-            embed = embed(n.key, n.vars, color);
-            pdf = n.receipt == null ? null : plugin.renderer().receipt(n.receipt, generated());
-            fileName = n.receipt == null ? null : "AetherMart-" + n.receipt.number + ".pdf";
+            if (n.receipt != null && !n.noFile) {
+                byte[] pdf = plugin.renderer().receipt(n.receipt, generated());
+                if (pdf.length <= MAX_FILE) {
+                    files.add(new OutMessage.Attachment("AetherMart-" + n.receipt.number + ".pdf", pdf));
+                }
+            }
+            msg = message(n.key, n.vars, color, List.of());
         } else {
             StringBuilder lines = new StringBuilder();
             List<Receipt> receipts = new ArrayList<>();
+            boolean noFile = false;
             for (Notice n : keep) {
                 lines.append(plugin.messages().plain("discord.dm.combined.line", Vars.with(n.vars,
                         "title", plugin.messages().plain(n.key + ".title", n.vars)))).append('\n');
                 if (n.receipt != null) {
                     receipts.add(n.receipt);
                 }
+                noFile |= n.noFile;
             }
             String period = TimeUtil.format(keep.get(0).created, plugin.config().zone, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
                     + " ～ " + TimeUtil.format(keep.get(keep.size() - 1).created, plugin.config().zone, DateTimeFormatter.ofPattern("HH:mm"));
-            embed = embed("discord.dm.combined", Vars.of("player", head.playerName, "count", keep.size(), "lines", lines.toString().trim()),
-                    plugin.pdf().theme());
-            String number = receipts.isEmpty() ? "" : receipts.get(0).number + "-M";
-            pdf = receipts.isEmpty() ? null : plugin.renderer().combined(receipts, number, head.playerName, period, generated(),
-                    "values.peak", Integer.MAX_VALUE);
-            fileName = "AetherMart-" + number + ".pdf";
+            msg = message("discord.dm.combined", Vars.of("player", head.playerName, "count", keep.size(), "lines", lines.toString().trim()),
+                    plugin.pdf().theme(), List.of());
+            if (!receipts.isEmpty() && !noFile) {
+                String number = receipts.get(0).number + "-M";
+                byte[] pdf = plugin.renderer().combined(receipts, number, head.playerName, period, generated(),
+                        "values.peak", Integer.MAX_VALUE);
+                if (pdf.length <= MAX_FILE) {
+                    files.add(new OutMessage.Attachment("AetherMart-" + number + ".pdf", pdf));
+                }
+            }
         }
-        List<FileUpload> files = new ArrayList<>();
-        if (pdf != null && pdf.length <= MAX_FILE) {
-            files.add(FileUpload.fromData(pdf, fileName));
+        return await(port().direct(player, new OutMessage(msg.title(), msg.description(), msg.color(), msg.footer(), files)), files);
+    }
+
+    // ---------------- 管理員頻道 ----------------
+
+    private String adminChannel() {
+        String id = plugin.config().adminChannel;
+        return id != null && id.matches("\\d{5,25}") ? id : null;
+    }
+
+    private SendOutcome sendAdmin(List<Notice> group) throws Exception {
+        String channel = adminChannel();
+        if (channel == null) {
+            return SendOutcome.drop("discord.admin.channel-id is not a valid channel ID");
         }
-        boolean ok = DiscordLinkAPI.sendDirectMessage(plugin, player, null, embed, files).get(15, TimeUnit.SECONDS);
-        if (!ok) {
-            throw new IllegalStateException("DiscordLink sendDirectMessage failed");
+        OutMessage msg;
+        if (group.size() == 1) {
+            msg = message(group.get(0).key, group.get(0).vars, plugin.pdf().theme(), List.of());
+        } else {
+            StringBuilder lines = new StringBuilder();
+            for (Notice n : group) {
+                lines.append("• ").append(plugin.messages().plain(n.key + ".title", n.vars)).append(" — ")
+                        .append(plugin.messages().plain(n.key + ".description", n.vars).replace('\n', ' ')).append('\n');
+            }
+            msg = message("discord.admin.combined", Vars.of("count", group.size(), "lines", lines.toString().trim()), plugin.pdf().theme(), List.of());
         }
-        group.clear();
-        group.addAll(keep);
-        return true;
+        return await(port().channel(channel, msg), List.of());
+    }
+
+    private SendOutcome sendDaily(Notice n) throws Exception {
+        String channel = adminChannel();
+        if (channel == null) {
+            return SendOutcome.drop("discord.admin.channel-id is not a valid channel ID");
+        }
+        OutMessage msg = message(n.key, n.vars, plugin.pdf().theme(), List.of());
+        List<OutMessage.Attachment> parts = new ArrayList<>();
+        if (n.file != null && n.file.matches("[A-Za-z0-9._-]{1,80}\\.pdf") && !n.noFile) {
+            File f = new File(new File(plugin.getDataFolder(), "reports"), n.file);
+            if (f.isFile()) {
+                byte[] data = Files.readAllBytes(f.toPath());
+                if (data.length <= MAX_FILE) {
+                    parts.add(new OutMessage.Attachment(n.file, data));
+                } else {
+                    parts.addAll(split(data, n.file));
+                }
+            } else {
+                plugin.activity().log("DISCORD", "daily report file missing, sending the card only: " + n.file);
+            }
+        }
+        return deliver(n, msg, parts, null, channel);
     }
 
     // ---------------- 每日收據 ----------------
@@ -430,7 +613,7 @@ public final class Notifier {
         try {
             receiptTick();
         } catch (Throwable t) {
-            plugin.getLogger().log(Level.WARNING, clre20.aetherMart.config.ConsoleText.t("discord-receipt-error"), t);
+            plugin.getLogger().log(Level.WARNING, ConsoleText.t("discord-receipt-error"), t);
         }
     }
 
@@ -455,27 +638,26 @@ public final class Notifier {
             drop(head, "expired (older than 7 days)");
             return;
         }
+        List<Notice> one = new ArrayList<>(List.of(head));
         try {
-            if (sendReceipts(head)) {
+            SendOutcome out = sendReceipts(head);
+            if (out != null && out.ok()) {
                 remove(head);
                 plugin.dailyReceipts().delete(head.player, head.from, head.to);
-            }
-        } catch (ErrorResponseException e) {
-            ErrorResponse r = e.getErrorResponse();
-            if (r == ErrorResponse.CANNOT_SEND_TO_USER || r == ErrorResponse.UNKNOWN_USER) {
-                drop(head, "Discord refused: " + r.name());
             } else {
-                retry(new ArrayList<>(List.of(head)), e.getMessage());
+                handle(one, out);
             }
+        } catch (TimeoutException e) {
+            handle(one, SendOutcome.retry("timed out waiting for DiscordLink"));
         } catch (Exception e) {
-            retry(new ArrayList<>(List.of(head)), e.toString());
+            handle(one, SendOutcome.retry(e.toString()));
         } finally {
             lastReceiptRun = System.currentTimeMillis();
         }
     }
 
-    /** 產生並寄出一位玩家的每日收據；true = 已處理完（寄出或沒東西可寄），false = 已放棄。 */
-    private boolean sendReceipts(Notice n) throws Exception {
+    /** 產生並寄出一位玩家的每日收據；SENT = 已處理完（寄出或沒東西可寄）。 */
+    private SendOutcome sendReceipts(Notice n) throws Exception {
         UUID player = UUID.fromString(n.player);
         int disabled = plugin.players().disabledNotifyDb(player).get(10, TimeUnit.SECONDS);
         List<DailyReceipts.Row> rows = plugin.dailyReceipts().load(n.player, n.from, n.to).get(60, TimeUnit.SECONDS);
@@ -487,12 +669,11 @@ public final class Notifier {
         }
         if (receipts.isEmpty()) {
             plugin.activity().log("DISCORD", "daily receipts for " + n.playerName + ": nothing to send (" + rows.size() + " turned off)");
-            return true;
+            return SendOutcome.sent();
         }
         Optional<String> dc = plugin.links().discordId(player);
-        if (dc.isEmpty()) {
-            drop(n, "player has no Discord link");
-            return false;
+        if (dc.isEmpty() && !DRY_RUN) {
+            return SendOutcome.drop("player has no Discord link");
         }
         var zone = plugin.config().zone;
         DateTimeFormatter full = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -507,108 +688,42 @@ public final class Notifier {
         if (receipts.size() > DETAIL_LINES) {
             lines.append(plugin.messages().plain("discord.dm.daily-receipts.more", Vars.of("count", receipts.size() - DETAIL_LINES))).append('\n');
         }
-        MessageEmbed embed = embed("discord.dm.daily-receipts", Vars.of("player", n.playerName, "count", receipts.size(),
-                "period", period, "lines", lines.toString().trim()), plugin.pdf().theme());
-        byte[] pdf = plugin.renderer().combined(receipts, number, n.playerName, period, generated(),
-                "values.daily-receipts", plugin.config().dailyReceiptsMaxPages);
-        String fileName = "AetherMart-" + number + ".pdf";
-        List<FileUpload> files = pdf.length <= MAX_FILE ? List.of(FileUpload.fromData(pdf, fileName)) : split(pdf, fileName);
+        OutMessage msg = message("discord.dm.daily-receipts", Vars.of("player", n.playerName, "count", receipts.size(),
+                "period", period, "lines", lines.toString().trim()), plugin.pdf().theme(), List.of());
+        List<OutMessage.Attachment> parts = List.of();
+        int size = 0;
+        if (!n.noFile) {
+            byte[] pdf = plugin.renderer().combined(receipts, number, n.playerName, period, generated(),
+                    "values.daily-receipts", plugin.config().dailyReceiptsMaxPages);
+            String fileName = "AetherMart-" + number + ".pdf";
+            parts = pdf.length <= MAX_FILE ? List.of(new OutMessage.Attachment(fileName, pdf)) : split(pdf, fileName);
+            size = pdf.length;
+            if (DRY_RUN) {
+                File dir = new File(plugin.getDataFolder(), "debug-receipts");
+                Files.createDirectories(dir.toPath());
+                Files.write(new File(dir, n.player + "-" + fileName).toPath(), pdf);
+            }
+        }
         if (DRY_RUN) {
-            File dir = new File(plugin.getDataFolder(), "debug-receipts");
-            Files.createDirectories(dir.toPath());
-            Files.write(new File(dir, n.player + "-" + fileName).toPath(), pdf);
-            plugin.activity().log("DISCORD", "[dry-run] daily receipts for " + n.playerName + ": " + embed.getTitle() + " | "
-                    + embed.getDescription().replace('\n', ' ') + " | files=" + files.size());
-            return true;
+            plugin.activity().log("DISCORD", "[dry-run] daily receipts for " + n.playerName + ": " + msg.title() + " | "
+                    + msg.description().replace('\n', ' ') + " | files=" + parts.size());
+            return SendOutcome.sent();
         }
-        JDA jda = plugin.bot().jda();
-        if (jda == null) {
-            throw new IllegalStateException("bot not connected");
+        SendOutcome out = deliver(n, msg, parts, player, null);
+        if (out.ok()) {
+            plugin.activity().log("DISCORD", "sent daily receipts to " + n.playerName + " (" + receipts.size() + " receipt(s), "
+                    + size / 1024 + " KB)");
         }
-        boolean ok = DiscordLinkAPI.sendDirectMessage(plugin, player, null, embed, files).get(15, TimeUnit.SECONDS);
-        if (!ok) {
-            throw new IllegalStateException("DiscordLink sendDirectMessage (receipts) failed");
-        }
-        plugin.activity().log("DISCORD", "sent daily receipts to " + n.playerName + " (" + receipts.size() + " receipt(s), "
-                + pdf.length / 1024 + " KB)");
-        return true;
+        return out;
     }
 
     private static String nz(String s) {
         return s == null ? "" : s;
     }
 
-    private GuildMessageChannel adminChannel(JDA jda) {
-        String id = plugin.config().adminChannel;
-        if (!id.matches("\\d{5,25}")) {
-            return null;
-        }
-        return jda.getChannelById(GuildMessageChannel.class, id);
-    }
-
-    private boolean sendAdmin(List<Notice> group) {
-        String adminChId = plugin.config().adminChannel;
-        if (!adminChId.matches("\\d{5,25}")) {
-            for (Notice n : new ArrayList<>(group)) {
-                drop(n, "admin channel invalid");
-            }
-            return false;
-        }
-        MessageEmbed embed;
-        if (group.size() == 1) {
-            embed = embed(group.get(0).key, group.get(0).vars, plugin.pdf().theme());
-        } else {
-            StringBuilder lines = new StringBuilder();
-            for (Notice n : group) {
-                lines.append("• ").append(plugin.messages().plain(n.key + ".title", n.vars)).append(" — ")
-                        .append(plugin.messages().plain(n.key + ".description", n.vars).replace('\n', ' ')).append('\n');
-            }
-            embed = embed("discord.admin.combined", Vars.of("count", group.size(), "lines", lines.toString().trim()), plugin.pdf().theme());
-        }
-        try {
-            boolean ok = DiscordLinkAPI.sendChannelMessage(plugin, adminChId, null, embed, null).get(15, TimeUnit.SECONDS);
-            if (!ok) {
-                for (Notice n : new ArrayList<>(group)) {
-                    drop(n, "admin channel send failed");
-                }
-                return false;
-            }
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private boolean sendDaily(Notice n) throws Exception {
-        String adminChId = plugin.config().adminChannel;
-        if (!adminChId.matches("\\d{5,25}")) {
-            drop(n, "admin channel invalid");
-            return false;
-        }
-        MessageEmbed embed = embed(n.key, n.vars, plugin.pdf().theme());
-        List<FileUpload> files = new ArrayList<>();
-        if (n.file != null && n.file.matches("[A-Za-z0-9._-]{1,80}\\.pdf")) {
-            File f = new File(new File(plugin.getDataFolder(), "reports"), n.file);
-            if (f.isFile()) {
-                byte[] data = Files.readAllBytes(f.toPath());
-                if (data.length <= MAX_FILE) {
-                    files.add(FileUpload.fromData(data, n.file));
-                } else {
-                    files.addAll(split(data, n.file));
-                }
-            }
-        }
-        boolean ok = DiscordLinkAPI.sendChannelMessage(plugin, adminChId, null, embed, files).get(15, TimeUnit.SECONDS);
-        if (!ok) {
-            drop(n, "admin channel send daily failed");
-            return false;
-        }
-        return true;
-    }
-
     /** 太大的 PDF 依頁數平均切成多個檔案。 */
-    private List<FileUpload> split(byte[] data, String name) throws Exception {
-        List<FileUpload> out = new ArrayList<>();
+    private List<OutMessage.Attachment> split(byte[] data, String name) throws Exception {
+        List<OutMessage.Attachment> out = new ArrayList<>();
         try (PDDocument doc = Loader.loadPDF(data)) {
             int parts = (int) Math.ceil(data.length / (double) (MAX_FILE - 512 * 1024));
             int pages = doc.getNumberOfPages();
@@ -621,7 +736,7 @@ public final class Notifier {
                 try (PDDocument d = docs.get(i)) {
                     ByteArrayOutputStream bos = new ByteArrayOutputStream();
                     d.save(bos);
-                    out.add(FileUpload.fromData(bos.toByteArray(), base + "-" + (i + 1) + "of" + docs.size() + ".pdf"));
+                    out.add(new OutMessage.Attachment(base + "-" + (i + 1) + "of" + docs.size() + ".pdf", bos.toByteArray()));
                 }
             }
         }

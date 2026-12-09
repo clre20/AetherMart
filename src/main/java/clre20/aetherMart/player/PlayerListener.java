@@ -28,7 +28,6 @@ public final class PlayerListener implements Listener {
 
     public static void loadPlayer(AetherMart plugin, Player p, boolean join) {
         UUID id = p.getUniqueId();
-        plugin.links().onJoin(id);
         plugin.players().load(id, d -> {
             Player pl = Bukkit.getPlayer(id);
             if (pl != null && join && (d.banned(System.currentTimeMillis()) || d.hasDebt())) {
@@ -73,7 +72,6 @@ public final class PlayerListener implements Listener {
         UUID id = e.getPlayer().getUniqueId();
         plugin.players().unload(id);
         plugin.claims().unload(id);
-        plugin.links().onQuit(id);
         clre20.aetherMart.util.Bedrock.forget(id);
     }
 

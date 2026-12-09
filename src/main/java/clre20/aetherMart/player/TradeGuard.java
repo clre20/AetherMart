@@ -44,7 +44,6 @@ public final class TradeGuard {
         }
         if (!plugin.links().allowed(p, buying)) {
             plugin.messages().send(p, plugin.links().available() ? "link.required" : "link.unavailable");
-            plugin.links().refresh(p.getUniqueId());
             return false;
         }
         return true;
@@ -69,7 +68,6 @@ public final class TradeGuard {
         }
         if (!plugin.links().allowed(p, buying)) {
             out.add(reason(plugin.links().available() ? "reason.link-required" : "reason.link-unavailable", Map.of()));
-            plugin.links().refresh(p.getUniqueId());
         }
         return out;
     }
