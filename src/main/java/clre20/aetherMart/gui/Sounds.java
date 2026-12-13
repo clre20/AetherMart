@@ -21,6 +21,11 @@ public final class Sounds {
         play(p, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.1f);
     }
 
+    /** 被動通知（出價被超越、快結束、管理員操作）。 */
+    public void notice(Player p) {
+        play(p, Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 1.4f);
+    }
+
     public void fail(Player p) {
         play(p, Sound.ENTITY_VILLAGER_NO, 0.7f, 1f);
     }

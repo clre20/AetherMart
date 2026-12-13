@@ -31,6 +31,8 @@ public final class MainConfig {
 
     public String adminChannel;
     public boolean adminPerTrade;
+    /** 公開頻道：新拍賣上架卡片；空 = 不發。 */
+    public String marketChannel;
     public boolean dailyEnabled;
     public int[] dailyTime;
     public boolean dailySendEmpty;
@@ -109,6 +111,7 @@ public final class MainConfig {
 
         adminChannel = c.getString("discord.admin.channel-id", "").trim();
         adminPerTrade = c.getBoolean("discord.admin.per-trade", true);
+        marketChannel = c.getString("discord.market.channel-id", "").trim();
         dailyEnabled = c.getBoolean("discord.admin.daily-summary.enabled", true);
         dailyTime = TimeUtil.parseClock(c.get("discord.admin.daily-summary.time", "00:00"));
         if (dailyTime == null) {

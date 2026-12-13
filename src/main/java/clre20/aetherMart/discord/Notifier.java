@@ -119,7 +119,7 @@ public final class Notifier {
         }
         return switch (n.target) {
             case Notice.RECEIPTS -> receiptQueue;
-            case Notice.ADMIN, Notice.DAILY -> adminQueue;
+            case Notice.ADMIN, Notice.DAILY, Notice.MARKET -> adminQueue;
             default -> queue;
         };
     }
@@ -195,6 +195,22 @@ public final class Notifier {
             plugin.activity().log("DISCORD", "skipped admin " + key + " (queue limit)");
             return;
         }
+        enqueue(n);
+    }
+
+    /** 公開頻道卡片（新拍賣上架）；沒設定頻道就不發。 */
+    public void market(String key, Map<String, String> vars) {
+        if (!botConfigured() || marketChannel() == null) {
+            return;
+        }
+        if (adminQueue.size() >= MAX_QUEUE) {
+            plugin.activity().log("DISCORD", "skipped market " + key + " (queue limit)");
+            return;
+        }
+        Notice n = new Notice();
+        n.target = Notice.MARKET;
+        n.key = key;
+        n.vars.putAll(vars);
         enqueue(n);
     }
 
@@ -283,7 +299,7 @@ public final class Notifier {
         }
         List<Notice> group = new ArrayList<>();
         group.add(head);
-        if (Notice.PERSONAL.equals(head.target) || Notice.ADMIN.equals(head.target)) {
+        if (Notice.PERSONAL.equals(head.target) || Notice.ADMIN.equals(head.target) || Notice.MARKET.equals(head.target)) {
             if (from.size() > plugin.config().peakThreshold) {
                 long until = head.created + plugin.config().mergeWindowMs;
                 String key = head.groupKey();
@@ -299,6 +315,7 @@ public final class Notifier {
             out = switch (head.target) {
                 case Notice.PERSONAL -> sendPersonal(group);
                 case Notice.ADMIN -> sendAdmin(group);
+                case Notice.MARKET -> sendMarket(group);
                 case Notice.DAILY -> sendDaily(head);
                 default -> SendOutcome.drop("unknown target " + head.target);
             };
@@ -580,6 +597,29 @@ public final class Notifier {
                         .append(plugin.messages().plain(n.key + ".description", n.vars).replace('\n', ' ')).append('\n');
             }
             msg = message("discord.admin.combined", Vars.of("count", group.size(), "lines", lines.toString().trim()), plugin.pdf().theme(), List.of());
+        }
+        return await(port().channel(channel, msg), List.of());
+    }
+
+    private String marketChannel() {
+        String id = plugin.config().marketChannel;
+        return id != null && id.matches("\\d{5,25}") ? id : null;
+    }
+
+    private SendOutcome sendMarket(List<Notice> group) throws Exception {
+        String channel = marketChannel();
+        if (channel == null) {
+            return SendOutcome.drop("discord.market.channel-id is not a valid channel ID");
+        }
+        OutMessage msg;
+        if (group.size() == 1) {
+            msg = message(group.get(0).key, group.get(0).vars, plugin.pdf().theme(), List.of());
+        } else {
+            StringBuilder lines = new StringBuilder();
+            for (Notice n : group) {
+                lines.append("• ").append(plugin.messages().plain(n.key + ".line", n.vars)).append('\n');
+            }
+            msg = message("discord.market.combined", Vars.of("count", group.size(), "lines", lines.toString().trim()), plugin.pdf().theme(), List.of());
         }
         return await(port().channel(channel, msg), List.of());
     }

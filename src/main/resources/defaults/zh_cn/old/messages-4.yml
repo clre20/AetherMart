@@ -1,0 +1,17 @@
+# AetherMart 1.7.0（messages-version 4）的旧默认文字。升级时，用户文件里和这里完全相同的项目会换成新版文字；改过的保留。
+gui:
+  auction:
+    preview:
+      info-bid:
+        lore:
+          - "&7卖家：&f{seller}"
+          - "&7内容：共 {slots} 格、{count} 件"
+          - "&7底价：&f{start}"
+          - "&7目前最高：&e{price}（{bidder}）"
+          - "&7下次最低出价：&e{min}"
+          - "&7币种：&f{currency}（买家另付税 {tax}%）"
+          - "{status}"
+          - ""
+          - "&8出价时只检查余额，落槌成交才扣款"
+      bid:
+        lore: ["&7最低 {min}，另付税 {tax}%", "", "&e左键输入出价"]

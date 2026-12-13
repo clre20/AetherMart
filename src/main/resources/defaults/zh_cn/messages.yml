@@ -1,6 +1,6 @@
 # AetherMart 消息文字
 # 支持 & 颜色代码与 &#RRGGBB；{变量} 会自动替换。启动与 /mart reload 时自动补齐缺少的项目。
-messages-version: 3
+messages-version: 5
 # 这个文件的语言；config.yml 换语言时，此文件会备份并以新语言重建
 language: zh_cn
 
@@ -63,6 +63,7 @@ reason:
   no-price: "还没设置价格"
   price-range: "价格要在 {min} ～ {max} 之间"
   duration-range: "拍卖时间要在 {min} ～ {max} 之间"
+  raise-range: "每次加价不能超过 {max}"
   listing-limit: "上架数量已满（{limit} 笔）"
   category-gone: "分类已被删除"
   below-min: "价格低于最低售价 {min}"
@@ -150,6 +151,12 @@ auction:
   knock-start: "&6拍卖 #A-{id} 已到结束时间，开始落槌：每 {minutes} 分钟一槌，有人加价就重新起算。"
   knock: "&6拍卖 #A-{id} 第 {n}／{count} 槌！目前最高 &e{price}"
   knock-reset: "&6拍卖 #A-{id} 有人加价到 &e{price}&6，落槌重新起算。"
+  ending-soon: "&e⏰ 拍卖 #A-{id} 将在 &f{time} &e后结束，目前价格 &6{price}&e。"
+  new-listing: "&a📢 {seller} 上架了新拍卖 #A-{id}（{mode}）：&f{items} &7｜&e{price} &7｜{time} 后结束，输入 /mart auction 查看"
+  admin-settled: "&6管理员 {admin} 已提前结算拍卖 #A-{id}，以目前最高价 &e{price} &6成交。"
+  admin-settled-expire: "&6管理员 {admin} 已提前结束拍卖 #A-{id}（没有买家），物品退回卖家领取箱。"
+  admin-removed: "&c管理员 {admin} 已强制下架拍卖 #A-{id}，你的出价不会被扣款。"
+  admin-time-changed: "&6管理员 {admin} 已把拍卖 #A-{id} 的结束时间改为 &e{ends}&6（还剩 {time}）。"
   create:
     empty: "&c请至少放一件物品。"
     banned: "&c{item} 禁止贩售。"
@@ -157,6 +164,7 @@ auction:
     no-price: "&c请先设置价格。"
     price-range: "&c价格要在 {min} ～ {max} 之间。"
     duration-range: "&c拍卖时间不在允许范围内。"
+    raise-range: "&c每次加价不能超过 {max}。"
     duration-range-detail: "&c拍卖时间要在 {min} ～ {max} 之间（格式例如 30m、12h、2d、1d12h）。"
     limit: "&c你同时上架的拍卖已达上限 {limit} 笔。"
     done: "&a上架成功！拍卖编号 #A-{id}，价格 &e{price}&a。"
@@ -167,7 +175,7 @@ auction:
     too-low: "&c出价至少要 &e{min}&c。"
     not-enough: "&c你的余额不够支付出价加税 &e{amount}&c。"
     already-highest: "&c你已经是最高出价者。"
-    outbid: "&e你在拍卖 #A-{id} 的出价已被超过，目前最高 &6{price}&e。"
+    outbid: "&e你在拍卖 #A-{id} 的出价已被超过，目前最高 &6{price}&e，再出价至少 &6{min}&e。"
   cancel:
     done: "&a已下架拍卖 #A-{id}，物品已放入领取箱。"
     has-bids: "&c竞标已有人出价或已进入落槌，不能下架。"
@@ -175,6 +183,7 @@ auction:
     price: "&e请输入价格（{currency}，最低 {min}）："
     duration: "&e请输入拍卖时间（{min} ～ {max}，例如 30m、12h、2d、1d12h）："
     bid: "&e请输入出价（拍卖 #A-{id}，最低 {min}）："
+    raise: "&e请输入每次加价金额（{currency}，最高 {max}）："
     search: "&e请输入要搜寻的物品名称或卖家："
 
 trade:
@@ -192,6 +201,14 @@ trade:
 admin:
   auction:
     removed: "&a已强制下架 #A-{id}（卖家 {seller}），物品退回卖家领取箱。"
+    settled: "&a已立即结算 #A-{id}（卖家 {seller}），正在向最高出价者扣款。"
+    settled-expired: "&a已立即结算 #A-{id}（卖家 {seller}）：没有买家，物品退回卖家领取箱。"
+    not-settleable: "&c找不到拍卖 #A-{id}，或它已经在结算中。"
+    settle-usage: "&e用法：/mart admin settle <拍卖编号>，例如 /mart admin settle 12"
+    time-changed: "&a已把 #A-{id} 的结束时间改为 {ends}（还剩 {time}）。"
+    time-not-active: "&c拍卖 #A-{id} 已进入落槌或结算，不能再改时间。"
+    time-bad: "&c看不懂这个时间。用 +30m 延长、-10m 缩短，或输入 1h 直接设成从现在起还剩 1 小时。"
+    time-usage: "&e用法：/mart admin time <拍卖编号> <+30m｜-10m｜1h>"
     paused: "&e拍卖场已休市。"
     resumed: "&a拍卖场已开市。"
   banned:
@@ -222,6 +239,7 @@ admin:
     overlap: "&c和其他促销时段重叠（{start} ～ {end}）。"
     too-many: "&c促销数量已达上限。"
   input:
+    time: "&e请输入新的结束时间：+30m 延长、-10m 缩短、1h = 从现在起还剩 1 小时（目前结束于 {ends}）："
     category-name: "&e请输入分类名称（可用 & 颜色代码）："
     price: "&e请输入价格（最低 {min}）："
     unit: "&e请输入每次购买的数量（1 ～ 2304）："
@@ -248,6 +266,8 @@ command:
     reload: "&e/{label} reload &7- 重新加载并补齐配置文件"
     admin: "&e/{label} admin &7- 管理界面"
     admin-auction: "&e/{label} admin auction &7- 拍卖管理（强制下架、休市）"
+    admin-settle: "&e/{label} admin settle <编号> &7- 立即结算拍卖（跳过剩余时间与落槌）"
+    admin-time: "&e/{label} admin time <编号> <+30m｜-10m｜1h> &7- 调整拍卖结束时间"
     admin-shop: "&e/{label} admin shop &7- 商店管理（上架、编辑、下架）"
     admin-log: "&e/{label} admin log [玩家] &7- 交易纪录"
 
@@ -353,6 +373,11 @@ gui:
     title: "&8个人设置"
     "on": "&a开启"
     "off": "&c关闭"
+    state:
+      both: "&a游戏内＋Discord"
+      game: "&e只有游戏内"
+      discord: "&b只有 Discord"
+      none: "&c全部关闭"
     status:
       name: "&f{player}"
       lore:
@@ -390,7 +415,16 @@ gui:
         lore: ["&7状态：{state}", "", "&e左键切换"]
       outbid:
         name: "&f出价被超越通知"
-        lore: ["&7状态：{state}", "", "&e左键切换"]
+        lore: ["&7状态：{state}", "", "&e左键切换：全开 → 只游戏内 → 只 Discord → 全关"]
+      ending:
+        name: "&f拍卖快结束提醒"
+        lore: ["&7你上架或出价过的拍卖快结束时提醒", "&7状态：{state}", "", "&e左键切换：全开 → 只游戏内 → 只 Discord → 全关"]
+      admin:
+        name: "&f管理员操作通知"
+        lore: ["&7管理员结算、下架、改时间时通知", "&7状态：{state}", "", "&e左键切换：全开 → 只游戏内 → 只 Discord → 全关"]
+      new-listing:
+        name: "&f新拍卖上架通知（游戏内）"
+        lore: ["&7别人上架新拍卖时在聊天室提醒", "&7Discord 由服务器的公开频道发布", "&7状态：{state}", "", "&e左键切换"]
 
   shop:
     categories:
@@ -448,6 +482,7 @@ gui:
 
   auction:
     no-bidder: "尚无"
+    step-percent: "目前价格的 {percent}%"
     filter:
       all: "全部"
     sort:
@@ -547,6 +582,7 @@ gui:
           - "&7底价：&f{start}"
           - "&7目前最高：&e{price}（{bidder}）"
           - "&7下次最低出价：&e{min}"
+          - "&7每次加价：&f{step}"
           - "&7币种：&f{currency}（买家另付税 {tax}%）"
           - "{status}"
           - ""
@@ -556,7 +592,7 @@ gui:
         lore: ["&7售价 {price}，另付税 {tax}%", "", "&e左键购买"]
       bid:
         name: "&6出价"
-        lore: ["&7最低 {min}，另付税 {tax}%", "", "&e左键输入出价"]
+        lore: ["&7最低 {min}，另付税 {tax}%", "", "&e左键选择出价金额"]
       settling:
         name: "&e结算中"
       cancel:
@@ -572,6 +608,41 @@ gui:
         lore: ["&7物品退回卖家领取箱", "&7出价者都没被扣款", "", "&e左键"]
       force-confirm:
         name: "&4再点一次确认强制下架"
+      settle:
+        name: "&6立即结算"
+        lore: ["&7跳过剩余时间与落槌", "&7马上向最高出价者 {bidder} 收 {price}", "&7付不出钱照常惩罚并换下一位", "", "&e左键"]
+      settle-expire:
+        name: "&6立即结算"
+        lore: ["&7目前没有人买／出价", "&7直接结束，物品退回卖家领取箱", "", "&e左键"]
+      settle-confirm:
+        name: "&4再点一次确认立即结算"
+      time:
+        name: "&b调整结束时间"
+        lore: ["&7目前结束于 {ends}", "&7+30m 延长、-10m 缩短、1h = 还剩 1 小时", "&7会通知卖家与所有出价者", "", "&e左键输入"]
+      time-locked:
+        name: "&7无法调整时间"
+        lore: ["&7已进入落槌或结算"]
+    confirm-bid:
+      title: "&8确认出价 #A-{id}"
+      confirm:
+        name: "&a确认出价 {amount}"
+        lore: ["&7出价：{amount}", "&7得标时另付税：{taxamount}", "&7得标时共支付：&6{total}", "", "&8出价时只检查余额，落槌成交才扣款"]
+      cancel:
+        name: "&c取消"
+    bid-menu:
+      title: "&8出价 #A-{id}"
+      min:
+        name: "&a出最低价 {amount}"
+        lore: ["&7目前最高：{price}", "&7每次加价：{step}", "&7得标时共支付：{total}（含税）", "", "&e左键出价"]
+      raise:
+        name: "&6加 {step} → {amount}"
+        lore: ["&7目前最高：{price}", "&7得标时共支付：{total}（含税）", "", "&e左键出价"]
+      raise-low:
+        name: "&7加 {step} → {amount}"
+        lore: ["&c低于下次最低出价 {min}"]
+      custom:
+        name: "&f自定出价"
+        lore: ["&7最低 {min}，另付税 {tax}%", "", "&e左键在聊天室输入"]
     confirm-buy:
       title: "&8确认购买 #A-{id}"
       confirm:
@@ -599,7 +670,18 @@ gui:
         lore: ["&7最低 {min}", "&7买家另付税 {tax}%，你实收得标价", "", "&e左键输入"]
       duration:
         name: "&f拍卖时间：&e{duration}"
-        lore: ["&e左键输入（例如 12h、2d）"]
+        lore: ["&7选项：{presets}", "", "&e左键切换到下一个时间"]
+      duration-custom:
+        name: "&f自定拍卖时间"
+        lore: ["&7范围：{min} ～ {max}", "", "&e左键在聊天室输入（例如 45m、12h、2d）"]
+      preset-separator: "&8 / "
+      preset-current: "&a&l{time}"
+      preset-other: "&7{time}"
+      raise:
+        name: "&f每次加价：&e{raise}"
+        lore: ["&7选项：{options}", "&7设了金额后，下次最低出价 = 最高价 + 这个金额", "&7不限 = 至少加目前价格的一定百分比", "", "&e左键切换"]
+      raise-none: "不限"
+      raise-custom: "自定"
       info:
         name: "&f说明"
         lore:
@@ -846,6 +928,21 @@ gui:
 discord:
   footer: "{server} · AetherMart"
   dm:
+    ending-soon:
+      title: "拍卖快结束了"
+      description: "拍卖 #A-{id} 将在 {time} 后结束（{ends}），目前价格 **{price}**。\n物品：{items}"
+    admin-settled:
+      title: "拍卖被管理员提前结算"
+      description: "管理员 {admin} 已提前结算拍卖 #A-{id}，以目前最高价 **{price}** 成交。\n物品：{items}"
+    admin-settled-expire:
+      title: "拍卖被管理员提前结束"
+      description: "管理员 {admin} 已提前结束拍卖 #A-{id}，没有买家，物品退回卖家领取箱。\n物品：{items}"
+    admin-removed:
+      title: "你出价的拍卖被下架"
+      description: "管理员 {admin} 已强制下架拍卖 #A-{id}，你的出价不会被扣款。\n物品：{items}"
+    admin-time-changed:
+      title: "拍卖结束时间已调整"
+      description: "管理员 {admin} 已把拍卖 #A-{id} 的结束时间从 {old} 改为 **{ends}**（还剩 {time}）。\n物品：{items}"
     shop-purchase:
       title: "购买成功"
       description: "你在系统商店购买了 **{item} x{amount}**，共支付 **{price}**。\n明细编号：{receipt}"
@@ -885,6 +982,14 @@ discord:
       description: "{player} 在 {period} 的购买、得标与卖出收据，完整明细见附件 PDF：\n{lines}"
       line: "• {time} {type} {amount}"
       more: "…另有 {count} 笔，请见 PDF"
+  market:
+    listed:
+      title: "新拍卖上架 #A-{id}"
+      description: "**{seller}** 上架了 {mode} 拍卖\n物品：{items}\n价格：**{price}**\n结束时间：{ends}（{time} 后）"
+      line: "#A-{id} {seller}：{items} — {price}（{mode}）"
+    combined:
+      title: "新拍卖上架（{count} 笔）"
+      description: "{lines}"
   admin:
     listed:
       title: "拍卖上架"
@@ -898,6 +1003,12 @@ discord:
     force-removed:
       title: "强制下架"
       description: "{admin} 下架了 {seller} 的拍卖 #A-{id}\n物品：{items}"
+    force-settled:
+      title: "立即结算"
+      description: "{admin} 提前结算了 {seller} 的拍卖 #A-{id}（目前价格 {price}）\n物品：{items}"
+    time-changed:
+      title: "调整拍卖时间"
+      description: "{admin} 把 {seller} 的拍卖 #A-{id} 结束时间从 {old} 改为 {ends}\n物品：{items}"
     penalty:
       title: "得标未付款"
       description: "{player} 未付款拍卖 #A-{id}（{price}），罚金 {fine}，欠款 {debt}，禁止至 {until}"

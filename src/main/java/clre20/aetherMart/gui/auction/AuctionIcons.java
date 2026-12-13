@@ -42,7 +42,10 @@ final class AuctionIcons {
                 "bidder", h == null ? plugin.messages().plain("gui.auction.no-bidder", Map.of()) : h.name(),
                 "bids", a.bids.size(),
                 "tax", plugin.market().auctionTax(a.currency).stripTrailingZeros().toPlainString(),
-                "min", c == null ? "" : c.format(plugin.auctions().minNextBid(a)));
+                "min", c == null ? "" : c.format(plugin.auctions().minNextBid(a)),
+                "step", a.minRaise.signum() > 0 && c != null ? c.format(a.minRaise)
+                        : plugin.messages().plain("gui.auction.step-percent", Vars.of("percent",
+                        plugin.market().minRaisePercent.stripTrailingZeros().toPlainString())));
     }
 
     static ItemStack icon(AetherMart plugin, Auction a, Player viewer, String extraKey) {

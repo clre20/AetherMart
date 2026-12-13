@@ -16,14 +16,23 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
   - **稅率與最低售價**：在 `shop.yml` 依幣別分開設定，稅由買家另付。
 - **玩家拍賣**
   - **整包拍賣**：每筆拍賣是一個 27 格的小箱子空間，整包一起賣。
-  - **一口價或競標**：賣家自選模式、幣別（管理員可限制）、價格與拍賣時間。
+  - **一口價或競標**：賣家自選模式、幣別（管理員可限制）、價格與拍賣時間；時間按鈕左鍵直接循環切換預設選項（5 分鐘～7 天，可在 `auction.yml` 設定），也能用「自訂時間」輸入。
   - **出價不先扣款**：出價只檢查餘額（含稅），落槌成交時才扣款；每次至少加價 5%（可設定）。
+  - **每次加價由賣家決定**：建立競標時可選「每次加價」：不限（照百分比規則）、10、100、1000 或自訂金額；選項可在 `auction.yml` 的 `bidding.raise-presets` 設定。
+  - **快速出價**：出價介面可直接點「出最低價」或「+10／+100／+1000」（以目前最高價為基準），點完會先確認一次；也能自訂金額。
   - **落槌制**：結束時間到後每 5 分鐘敲一槌，有人加價就重新起算，第 3 槌成交（皆可設定）。
   - **違約處理**：得標者付不出錢時，禁止在 AetherMart 買賣 N 天，並處以得標價 X% 的罰金（系統回收）；不夠扣的部分記為欠款，付清前不能交易（下次交易自動扣款）；拍賣改由上一位出價者以他自己的出價成交。
   - **領取箱**：買到、得標、退回的物品一律進領取箱，不會掉在地上；收入與退款直接存入對應貨幣帳戶，只有入帳失敗才放進領取箱。
   - **領取不會重複**：領取時先從資料庫移除（或扣減）這筆紀錄，成功後才發放；背包只放得下一部分時只領那部分，其餘留在領取箱；發放時背包已滿、入帳失敗或玩家離線，沒發出去的會重新放回領取箱。「全部領取」一筆完成才領下一筆。關服或重載時，已從資料庫移除但還沒發出去的領取會先寫回領取箱。
   - **禁止販售**：管理員在介面中點物品加入，比對完整 NBT，連潛影盒、束口袋裡的物品也會檢查。
   - **休市與強制下架**：休市期間不能上架、購買或出價；強制下架時物品退回賣家，出價者都不會被扣款。
+  - **管理員立即結算與改時間**：可跳過剩餘時間與落槌立即成交，或用 `+30m`／`-10m`／`1h` 延長、縮短、重設結束時間；賣家與出價者都會收到通知。
+- **拍賣通知（遊戲內＋Discord）**
+  - **快結束提醒**：拍賣結束前（預設 1 分鐘，可設定）提醒賣家與所有出價者。
+  - **出價被超越**：即時提醒並附上再出價的最低金額。
+  - **管理員操作**：立即結算、強制下架、調整時間時通知相關的賣家與出價者。
+  - **新拍賣上架**：在遊戲內通知其他線上玩家，並可發卡片到 Discord 公開頻道（`discord.market.channel-id`）；同一位賣家有冷卻時間防洗頻。
+  - **玩家自己決定**：個人設定裡每種通知都能分別開關遊戲內與 Discord（全開 → 只遊戲內 → 只 Discord → 全關）。
 - **Discord 通知（透過 DiscordLink 共用機器人）**
   - **個人私訊 PDF**：購買、得標、賣出、上架、下架、流標、被超過、違約都會產生一份 PDF 明細；玩家可在個人設定頁逐項開關（違約通知無法關閉）。
   - **每日收據**：系統商店購買、拍賣購買、得標、賣出不再一筆一則，改在每日結算時間每人寄一則，附當天所有收據合併的 PDF；結算時一位一位產生、間隔寄出，不會在結算時間一次處理完（可在 `discord.personal.daily-receipts` 關閉，改回即時）。
@@ -56,7 +65,9 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
 | `/mart version` | 顯示版本並檢查更新 | 玩家／後台 | `aethermart.version` | OP |
 | `/mart reload` | 重新載入並補齊所有設定檔 | 玩家／後台 | `aethermart.reload` | OP |
 | `/mart admin` | 打開管理介面 | 玩家 | `aethermart.admin.use` | OP |
-| `/mart admin auction` | 拍賣管理（強制下架、休市、禁止販售、受罰名單） | 玩家 | `aethermart.admin.auction` | OP |
+| `/mart admin auction` | 拍賣管理（強制下架、立即結算、調整時間、休市、禁止販售、受罰名單） | 玩家 | `aethermart.admin.auction` | OP |
+| `/mart admin settle <編號>` | 立即結算拍賣：有人出價就跳過剩餘時間與落槌、馬上向最高出價者扣款；沒人買就直接退回賣家 | 玩家／後台 | `aethermart.admin.auction` | OP |
+| `/mart admin time <編號> <+30m／-10m／1h>` | 調整拍賣結束時間：`+` 延長、`-` 縮短、不加符號 = 從現在起還剩多久（落槌與結算中不能改） | 玩家／後台 | `aethermart.admin.auction` | OP |
 | `/mart admin shop` | 商店管理（分類、上架、編輯、下架、促銷） | 玩家 | `aethermart.admin.shop` | OP |
 | `/mart admin log [玩家]` | 交易紀錄 | 玩家 | `aethermart.admin.log` | OP |
 | — | 建立拍賣 | 玩家 | `aethermart.auction.sell` | 所有人 |
@@ -126,7 +137,7 @@ discord:
 | --- | --- |
 | `config.yml` | 語言、時區、幣別、聊天輸入、Discord、紀錄、更新檢查等通用設定 |
 | `shop.yml` | 系統商店稅率、最低售價、購買上限重置時間、數量按鈕 |
-| `auction.yml` | 拍賣可用幣別、稅率、最低售價、拍賣時間、上架數量、加價幅度、落槌、違約懲罰 |
+| `auction.yml` | 拍賣可用幣別、稅率、最低售價、拍賣時間（預設最短 5 分鐘）、上架數量、加價幅度、落槌、違約懲罰 |
 | `messages.yml` | 所有聊天訊息、介面標題、物品名稱與說明、Discord 卡片文字 |
 | `pdf.yml` | PDF 上所有文字、伺服器名稱、主題與印章顏色、字型 |
 | `data/shop-items.yml` | 商店分類與商品（由遊戲內介面管理） |
@@ -162,7 +173,10 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
   - **Tax and minimum price** per currency in `shop.yml`; the buyer pays the tax on top.
 - **Player auctions**
   - **Bundle listings**: each listing is a 27-slot box sold as a whole.
-  - **Buy now or bidding**: sellers choose the mode, currency (admins can restrict it), price and duration.
+  - **Bid step and quick bids**: sellers can set a bid step when creating an auction (no limit = the percentage rule, 10, 100, 1000 or a custom amount; presets in `bidding.raise-presets`). Bidders get a bid menu with "bid the minimum", "+10 / +100 / +1000" on top of the current highest bid (with a confirmation) and a custom amount.
+  - **Buy now or bidding**: sellers choose the mode, currency (admins can restrict it), price and duration. Left-click the duration button to cycle through presets (5 minutes to 7 days, set in `auction.yml`), or use "Custom duration" to type one.
+  - **Admin settle now and retime**: admins can close an auction right away (skipping the remaining time and knocks) or extend, shorten or reset its end time with `+30m` / `-10m` / `1h`; the seller and bidders are notified.
+  - **Auction notices (in-game + Discord)**: ending-soon reminders (1 minute before by default), instant outbid notices with the next minimum bid, admin action notices, and new-listing notices in chat plus an optional public Discord channel (`discord.market.channel-id`) with a per-seller cooldown. Players choose in-game, Discord, both or neither for each notice in their settings.
   - **No charge at bid time**: bids only check the balance (including tax); money is taken when the hammer falls. Each bid must raise the price by at least 5% (configurable).
   - **Knock-down**: after the end time the hammer knocks every 5 minutes; a new bid restarts the count and the 3rd knock sells (all configurable).
   - **Payment default**: a winner who can't pay is banned from trading on AetherMart for N days and fined X% of the winning bid (the fine goes to the system). Any unpaid part becomes debt, which blocks trading until paid (it's taken automatically at the next trade). The auction goes to the previous bidder at their own bid.
@@ -202,7 +216,9 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
 | `/mart version` | Show the version and check for updates | Player / Console | `aethermart.version` | OP |
 | `/mart reload` | Reload and fill in all config files | Player / Console | `aethermart.reload` | OP |
 | `/mart admin` | Open the admin menu | Player | `aethermart.admin.use` | OP |
-| `/mart admin auction` | Manage auctions (force removal, pause, banned items, penalised players) | Player | `aethermart.admin.auction` | OP |
+| `/mart admin auction` | Manage auctions (force removal, settle now, change end time, pause, banned items, penalised players) | Player | `aethermart.admin.auction` | OP |
+| `/mart admin settle <id>` | Settle an auction now: with bids it skips the remaining time and knocks and charges the highest bidder; without a buyer it ends and returns the items | Player / Console | `aethermart.admin.auction` | OP |
+| `/mart admin time <id> <+30m/-10m/1h>` | Change an auction's end time: `+` extends, `-` shortens, no sign = that much time left from now (not while knocking or settling) | Player / Console | `aethermart.admin.auction` | OP |
 | `/mart admin shop` | Manage the shop (categories, listing, editing, removal, promotions) | Player | `aethermart.admin.shop` | OP |
 | `/mart admin log [player]` | Trade log | Player | `aethermart.admin.log` | OP |
 | — | Create auctions | Player | `aethermart.auction.sell` | Everyone |
@@ -272,7 +288,7 @@ discord:
 | --- | --- |
 | `config.yml` | Language, time zone, currencies, chat input, Discord, logs, update checks and other general settings |
 | `shop.yml` | Shop tax, minimum price, limit reset times, quantity buttons |
-| `auction.yml` | Allowed currencies, tax, minimum price, duration, listing limit, bid raise, knocks, penalties |
+| `auction.yml` | Allowed currencies, tax, minimum price, duration (minimum 5 minutes by default), listing limit, bid raise, knocks, penalties |
 | `messages.yml` | Every chat message, menu title, item name and lore, Discord card text |
 | `pdf.yml` | Every PDF text, server name, theme and stamp colours, fonts |
 | `data/shop-items.yml` | Shop categories and products (managed in game) |

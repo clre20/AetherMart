@@ -33,8 +33,16 @@ public final class MarketConfig {
     public long durationMin;
     public long durationMax;
     public long durationDefault;
+    /** 上架介面時間按鈕循環的選項（已限制在 min～max，由短到長）。 */
+    public final List<Long> durationPresets = new ArrayList<>();
+    /** 結束前多久提醒；0 = 不提醒。 */
+    public long endingSoonMs;
+    public boolean newListingBroadcast;
+    public long newListingCooldownMs;
     public int defaultListingLimit;
     public BigDecimal minRaisePercent;
+    /** 加價快速選項（賣家設定每次加價、出價者快速加價共用）。 */
+    public final List<BigDecimal> raisePresets = new ArrayList<>();
     public long knockIntervalMs;
     public int knockCount;
     public int penaltyBanDays;
@@ -80,8 +88,42 @@ public final class MarketConfig {
             durationMax = durationMin;
         }
         durationDefault = Math.max(durationMin, Math.min(durationMax, dur(a.getString("duration.default", "2d"), 2 * 86_400_000L)));
+        durationPresets.clear();
+        for (String p : a.getStringList("duration.presets")) {
+            long v = TimeUtil.parseDurationMillis(p);
+            if (v >= durationMin && v <= durationMax && !durationPresets.contains(v) && durationPresets.size() < 20) {
+                durationPresets.add(v);
+            }
+        }
+        if (durationPresets.isEmpty()) {
+            durationPresets.add(durationMin);
+            if (durationDefault != durationMin) {
+                durationPresets.add(durationDefault);
+            }
+            if (durationMax != durationDefault) {
+                durationPresets.add(durationMax);
+            }
+        }
+        durationPresets.sort(null);
+        endingSoonMs = optionalDur(a.getString("notify.ending-soon", "1m"), 60_000L);
+        newListingBroadcast = a.getBoolean("notify.new-listing.broadcast", true);
+        newListingCooldownMs = optionalDur(a.getString("notify.new-listing.cooldown", "1m"), 60_000L);
         defaultListingLimit = MainConfig.clamp(a.getInt("default-listing-limit", 3), 0, 1000);
         minRaisePercent = percent(a.getString("bidding.min-raise-percent", "5"), new BigDecimal("5"));
+        raisePresets.clear();
+        for (Object o : a.getList("bidding.raise-presets", List.of(10, 100, 1000))) {
+            try {
+                BigDecimal v = new BigDecimal(String.valueOf(o).trim());
+                if (v.signum() > 0 && v.compareTo(new BigDecimal("1000000000000")) <= 0 && !raisePresets.contains(v) && raisePresets.size() < 5) {
+                    raisePresets.add(v);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (raisePresets.isEmpty()) {
+            raisePresets.addAll(List.of(BigDecimal.TEN, new BigDecimal("100"), new BigDecimal("1000")));
+        }
+        raisePresets.sort(null);
         knockIntervalMs = MainConfig.clamp(a.getInt("bidding.knock.interval-minutes", 5), 1, 1440) * 60_000L;
         knockCount = MainConfig.clamp(a.getInt("bidding.knock.count", 3), 1, 20);
         penaltyBanDays = MainConfig.clamp(a.getInt("penalty.ban-days", 7), 0, 36500);
@@ -90,6 +132,16 @@ public final class MarketConfig {
 
     private static long dur(String s, long fallback) {
         long v = TimeUtil.parseDurationMillis(s);
+        return v > 0 ? v : fallback;
+    }
+
+    /** 可關閉的時間長度：0、off、空白 = 0；格式錯誤用預設值。 */
+    private static long optionalDur(String s, long fallback) {
+        String t = s == null ? "" : s.trim().toLowerCase(Locale.ROOT);
+        if (t.isEmpty() || t.equals("0") || t.equals("off") || t.equals("false")) {
+            return 0;
+        }
+        long v = TimeUtil.parseDurationMillis(t);
         return v > 0 ? v : fallback;
     }
 

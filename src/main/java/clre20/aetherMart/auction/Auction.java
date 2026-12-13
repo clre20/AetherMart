@@ -27,8 +27,11 @@ public final class Auction {
     public final BigDecimal price;
     public final List<ItemStack> items;
     public final long created;
-    public final long endsAt;
+    /** 管理員可調整（只在主執行緒）。 */
+    public long endsAt;
     public final String listReceipt;
+    /** 競標每次至少加多少（賣家設定）；0 = 不限，照百分比規則。 */
+    public BigDecimal minRaise = BigDecimal.ZERO;
     public Phase phase = Phase.ACTIVE;
     public int knock;
     public long nextKnockAt;

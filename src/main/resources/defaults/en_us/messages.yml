@@ -1,6 +1,6 @@
 # AetherMart messages
 # Supports & colour codes and &#RRGGBB; {variables} are replaced automatically. Missing keys are added on start and /mart reload.
-messages-version: 3
+messages-version: 5
 # Language of this file; when config.yml changes language, this file is backed up and rebuilt
 language: en_us
 
@@ -63,6 +63,7 @@ reason:
   no-price: "Price not set"
   price-range: "The price must be between {min} and {max}"
   duration-range: "The duration must be between {min} and {max}"
+  raise-range: "The bid step can't be more than {max}"
   listing-limit: "Listing limit reached ({limit})"
   category-gone: "The category was deleted"
   below-min: "Price is below the minimum {min}"
@@ -150,6 +151,12 @@ auction:
   knock-start: "&6Auction #A-{id} reached its end time. Going once… one knock every {minutes} min; a new bid restarts the count."
   knock: "&6Auction #A-{id}: knock {n} of {count}! Highest bid &e{price}"
   knock-reset: "&6Someone raised auction #A-{id} to &e{price}&6. The knocks start over."
+  ending-soon: "&e⏰ Auction #A-{id} ends in &f{time}&e. Current price &6{price}&e."
+  new-listing: "&a📢 {seller} listed auction #A-{id} ({mode}): &f{items} &7| &e{price} &7| ends in {time}. Type /mart auction to view"
+  admin-settled: "&6Admin {admin} settled auction #A-{id} early at the current highest bid &e{price}&6."
+  admin-settled-expire: "&6Admin {admin} ended auction #A-{id} early (no buyer). The items went back to the seller's claim box."
+  admin-removed: "&cAdmin {admin} force removed auction #A-{id}. Your bid will not be charged."
+  admin-time-changed: "&6Admin {admin} changed the end time of auction #A-{id} to &e{ends}&6 ({time} left)."
   create:
     empty: "&cPut in at least one item."
     banned: "&c{item} can't be sold."
@@ -157,6 +164,7 @@ auction:
     no-price: "&cSet a price first."
     price-range: "&cThe price must be between {min} and {max}."
     duration-range: "&cThe duration is outside the allowed range."
+    raise-range: "&cThe bid step can't be more than {max}."
     duration-range-detail: "&cThe duration must be between {min} and {max} (for example 30m, 12h, 2d, 1d12h)."
     limit: "&cYou already have the maximum of {limit} listings."
     done: "&aListed! Auction #A-{id}, price &e{price}&a."
@@ -167,7 +175,7 @@ auction:
     too-low: "&cYour bid must be at least &e{min}&c."
     not-enough: "&cYour balance can't cover the bid plus tax, &e{amount}&c."
     already-highest: "&cYou are already the highest bidder."
-    outbid: "&eYour bid on auction #A-{id} was outbid. Highest is now &6{price}&e."
+    outbid: "&eYour bid on auction #A-{id} was outbid. Highest is now &6{price}&e; bid at least &6{min}&e to retake it."
   cancel:
     done: "&aAuction #A-{id} removed. The items are in your claim box."
     has-bids: "&cThis auction already has bids or is being knocked down, so it can't be removed."
@@ -175,6 +183,7 @@ auction:
     price: "&eEnter a price ({currency}, minimum {min}):"
     duration: "&eEnter the duration ({min} to {max}, for example 30m, 12h, 2d, 1d12h):"
     bid: "&eEnter your bid (auction #A-{id}, minimum {min}):"
+    raise: "&eEnter the bid step ({currency}, up to {max}):"
     search: "&eEnter an item name or seller to search for:"
 
 trade:
@@ -192,6 +201,14 @@ trade:
 admin:
   auction:
     removed: "&aForce removed #A-{id} (seller {seller}). The items went back to the seller's claim box."
+    settled: "&aSettled #A-{id} (seller {seller}) now. Charging the highest bidder."
+    settled-expired: "&aSettled #A-{id} (seller {seller}) now: no buyer, the items went back to the seller's claim box."
+    not-settleable: "&cAuction #A-{id} was not found or is already settling."
+    settle-usage: "&eUsage: /mart admin settle <auction id>, e.g. /mart admin settle 12"
+    time-changed: "&aAuction #A-{id} now ends at {ends} ({time} left)."
+    time-not-active: "&cAuction #A-{id} is already knocking or settling; its time can't be changed."
+    time-bad: "&cCouldn't read that time. Use +30m to extend, -10m to shorten, or 1h to set 1 hour left from now."
+    time-usage: "&eUsage: /mart admin time <auction id> <+30m|-10m|1h>"
     paused: "&eThe auction market is now closed."
     resumed: "&aThe auction market is now open."
   banned:
@@ -222,6 +239,7 @@ admin:
     overlap: "&cThis overlaps another promotion ({start} to {end})."
     too-many: "&cThe maximum number of promotions has been reached."
   input:
+    time: "&eEnter the new end time: +30m extends, -10m shortens, 1h = 1 hour left from now (currently ends {ends}):"
     category-name: "&eEnter a category name (& colour codes allowed):"
     price: "&eEnter a price (minimum {min}):"
     unit: "&eEnter how many items one purchase gives (1 to 2304):"
@@ -248,6 +266,8 @@ command:
     reload: "&e/{label} reload &7- Reload and fill in the config files"
     admin: "&e/{label} admin &7- Admin menu"
     admin-auction: "&e/{label} admin auction &7- Manage auctions (force remove, close market)"
+    admin-settle: "&e/{label} admin settle <id> &7- Settle an auction now (skip the remaining time and knocks)"
+    admin-time: "&e/{label} admin time <id> <+30m|-10m|1h> &7- Change an auction's end time"
     admin-shop: "&e/{label} admin shop &7- Manage the shop (add, edit, remove)"
     admin-log: "&e/{label} admin log [player] &7- Trade log"
 
@@ -353,6 +373,11 @@ gui:
     title: "&8Personal Settings"
     "on": "&aOn"
     "off": "&cOff"
+    state:
+      both: "&aIn-game + Discord"
+      game: "&eIn-game only"
+      discord: "&bDiscord only"
+      none: "&cAll off"
     status:
       name: "&f{player}"
       lore:
@@ -390,7 +415,16 @@ gui:
         lore: ["&7Status: {state}", "", "&eLeft-click to toggle"]
       outbid:
         name: "&fOutbid notices"
-        lore: ["&7Status: {state}", "", "&eLeft-click to toggle"]
+        lore: ["&7Status: {state}", "", "&eLeft-click: all on → in-game only → Discord only → all off"]
+      ending:
+        name: "&fEnding soon reminders"
+        lore: ["&7Auctions you listed or bid on that are about to end", "&7Status: {state}", "", "&eLeft-click: all on → in-game only → Discord only → all off"]
+      admin:
+        name: "&fAdmin action notices"
+        lore: ["&7When an admin settles, removes or retimes an auction", "&7Status: {state}", "", "&eLeft-click: all on → in-game only → Discord only → all off"]
+      new-listing:
+        name: "&fNew listing notices (in-game)"
+        lore: ["&7A chat notice when someone lists an auction", "&7Discord uses the server's public channel", "&7Status: {state}", "", "&eLeft-click to toggle"]
 
   shop:
     categories:
@@ -448,6 +482,7 @@ gui:
 
   auction:
     no-bidder: "None"
+    step-percent: "{percent}% of the current price"
     filter:
       all: "All"
     sort:
@@ -547,6 +582,7 @@ gui:
           - "&7Starting price: &f{start}"
           - "&7Highest bid: &e{price} ({bidder})"
           - "&7Next minimum bid: &e{min}"
+          - "&7Bid step: &f{step}"
           - "&7Currency: &f{currency} (buyer pays {tax}% tax)"
           - "{status}"
           - ""
@@ -556,7 +592,7 @@ gui:
         lore: ["&7Price {price}, plus {tax}% tax", "", "&eLeft-click to buy"]
       bid:
         name: "&6Bid"
-        lore: ["&7Minimum {min}, plus {tax}% tax", "", "&eLeft-click to enter a bid"]
+        lore: ["&7Minimum {min}, plus {tax}% tax", "", "&eLeft-click to choose a bid"]
       settling:
         name: "&eSettling"
       cancel:
@@ -572,6 +608,41 @@ gui:
         lore: ["&7Items go back to the seller's claim box", "&7No bidder is charged", "", "&eLeft-click"]
       force-confirm:
         name: "&4Click again to confirm force removal"
+      settle:
+        name: "&6Settle now"
+        lore: ["&7Skips the remaining time and knocks", "&7Charges the highest bidder {bidder} {price} now", "&7Non-payment is penalised as usual and passes to the next bidder", "", "&eLeft-click"]
+      settle-expire:
+        name: "&6Settle now"
+        lore: ["&7Nobody has bought or bid yet", "&7Ends it now; the items go back to the seller's claim box", "", "&eLeft-click"]
+      settle-confirm:
+        name: "&4Click again to confirm settling now"
+      time:
+        name: "&bChange end time"
+        lore: ["&7Ends {ends}", "&7+30m extends, -10m shortens, 1h = 1 hour left", "&7The seller and all bidders are notified", "", "&eLeft-click to enter"]
+      time-locked:
+        name: "&7Time can't be changed"
+        lore: ["&7Already knocking or settling"]
+    confirm-bid:
+      title: "&8Confirm bid #A-{id}"
+      confirm:
+        name: "&aBid {amount}"
+        lore: ["&7Bid: {amount}", "&7Tax if you win: {taxamount}", "&7Total if you win: &6{total}", "", "&8Bidding only checks your balance; you pay when the hammer falls"]
+      cancel:
+        name: "&cCancel"
+    bid-menu:
+      title: "&8Bid on #A-{id}"
+      min:
+        name: "&aBid the minimum {amount}"
+        lore: ["&7Highest: {price}", "&7Bid step: {step}", "&7Total if you win: {total} (tax included)", "", "&eLeft-click to bid"]
+      raise:
+        name: "&6+{step} → {amount}"
+        lore: ["&7Highest: {price}", "&7Total if you win: {total} (tax included)", "", "&eLeft-click to bid"]
+      raise-low:
+        name: "&7+{step} → {amount}"
+        lore: ["&cBelow the next minimum bid {min}"]
+      custom:
+        name: "&fCustom bid"
+        lore: ["&7Minimum {min}, plus {tax}% tax", "", "&eLeft-click to type it in chat"]
     confirm-buy:
       title: "&8Confirm purchase #A-{id}"
       confirm:
@@ -599,7 +670,18 @@ gui:
         lore: ["&7Minimum {min}", "&7The buyer pays {tax}% tax on top; you get the full winning bid", "", "&eLeft-click to enter"]
       duration:
         name: "&fDuration: &e{duration}"
-        lore: ["&eLeft-click to enter (for example 12h, 2d)"]
+        lore: ["&7Options: {presets}", "", "&eLeft-click for the next duration"]
+      duration-custom:
+        name: "&fCustom duration"
+        lore: ["&7Range: {min} – {max}", "", "&eLeft-click to type it in chat (for example 45m, 12h, 2d)"]
+      preset-separator: "&8 / "
+      preset-current: "&a&l{time}"
+      preset-other: "&7{time}"
+      raise:
+        name: "&fBid step: &e{raise}"
+        lore: ["&7Options: {options}", "&7With an amount, the next minimum bid = highest + that amount", "&7No limit = at least a set percentage of the current price", "", "&eLeft-click to switch"]
+      raise-none: "No limit"
+      raise-custom: "Custom"
       info:
         name: "&fHow it works"
         lore:
@@ -846,6 +928,21 @@ gui:
 discord:
   footer: "{server} · AetherMart"
   dm:
+    ending-soon:
+      title: "Auction ending soon"
+      description: "Auction #A-{id} ends in {time} ({ends}). Current price **{price}**.\nItems: {items}"
+    admin-settled:
+      title: "Auction settled early by an admin"
+      description: "Admin {admin} settled auction #A-{id} early at the current highest bid **{price}**.\nItems: {items}"
+    admin-settled-expire:
+      title: "Auction ended early by an admin"
+      description: "Admin {admin} ended auction #A-{id} early. There was no buyer, so the items went back to the seller's claim box.\nItems: {items}"
+    admin-removed:
+      title: "An auction you bid on was removed"
+      description: "Admin {admin} force removed auction #A-{id}. Your bid will not be charged.\nItems: {items}"
+    admin-time-changed:
+      title: "Auction end time changed"
+      description: "Admin {admin} changed the end time of auction #A-{id} from {old} to **{ends}** ({time} left).\nItems: {items}"
     shop-purchase:
       title: "Purchase complete"
       description: "You bought **{item} x{amount}** from the system shop for **{price}**.\nStatement: {receipt}"
@@ -885,6 +982,14 @@ discord:
       description: "Purchases, wins and sales for {player} during {period}. Full details are in the attached PDF:\n{lines}"
       line: "• {time} {type} {amount}"
       more: "…and {count} more in the PDF"
+  market:
+    listed:
+      title: "New auction #A-{id}"
+      description: "**{seller}** listed a {mode} auction\nItems: {items}\nPrice: **{price}**\nEnds: {ends} (in {time})"
+      line: "#A-{id} {seller}: {items} — {price} ({mode})"
+    combined:
+      title: "New auctions ({count})"
+      description: "{lines}"
   admin:
     listed:
       title: "Auction listed"
@@ -898,6 +1003,12 @@ discord:
     force-removed:
       title: "Force removed"
       description: "{admin} removed {seller}'s auction #A-{id}\nItems: {items}"
+    force-settled:
+      title: "Settled now"
+      description: "{admin} settled {seller}'s auction #A-{id} early (current price {price})\nItems: {items}"
+    time-changed:
+      title: "Auction time changed"
+      description: "{admin} changed {seller}'s auction #A-{id} end time from {old} to {ends}\nItems: {items}"
     penalty:
       title: "Unpaid winning bid"
       description: "{player} didn't pay for auction #A-{id} ({price}). Fine {fine}, debt {debt}, banned until {until}"

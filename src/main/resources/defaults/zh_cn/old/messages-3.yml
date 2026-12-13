@@ -1,0 +1,13 @@
+# AetherMart 1.6.0（messages-version 3）的旧默认文字。升级时，用户文件里和这里完全相同的项目会换成新版文字；改过的保留。
+auction:
+  bid:
+    outbid: "&e你在拍卖 #A-{id} 的出价已被超过，目前最高 &6{price}&e。"
+gui:
+  auction:
+    create:
+      duration:
+        lore: ["&e左键输入（例如 12h、2d）"]
+  settings:
+    notify:
+      outbid:
+        lore: ["&7状态：{state}", "", "&e左键切换"]

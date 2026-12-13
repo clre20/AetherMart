@@ -1,6 +1,7 @@
 package clre20.aetherMart.command;
 
 import clre20.aetherMart.AetherMart;
+import clre20.aetherMart.auction.Auction;
 import clre20.aetherMart.currency.Currency;
 import clre20.aetherMart.data.TradeRecord;
 import clre20.aetherMart.gui.HubMenu;
@@ -132,6 +133,46 @@ public final class MartCommand implements TabExecutor {
                     plugin.messages().send(sender, "command.player-only");
                 }
             }
+            case "settle" -> {
+                if (!perm(sender, "aethermart.admin.auction")) {
+                    return;
+                }
+                long id = args.length >= 3 ? parseAuctionId(args[2]) : -1;
+                if (id < 0) {
+                    plugin.messages().send(sender, "admin.auction.settle-usage");
+                    return;
+                }
+                Auction a = plugin.auctions().get(id);
+                String result = a == null ? null : plugin.auctions().forceSettle(sender.getName(), a);
+                plugin.messages().send(sender, result == null ? "admin.auction.not-settleable" : result,
+                        Vars.of("id", id, "seller", a == null ? "-" : a.sellerName));
+            }
+            case "time" -> {
+                if (!perm(sender, "aethermart.admin.auction")) {
+                    return;
+                }
+                long id = args.length >= 4 ? parseAuctionId(args[2]) : -1;
+                if (id < 0) {
+                    plugin.messages().send(sender, "admin.auction.time-usage");
+                    return;
+                }
+                Auction a = plugin.auctions().get(id);
+                if (a == null) {
+                    plugin.messages().send(sender, "admin.auction.not-settleable", Vars.of("id", id));
+                    return;
+                }
+                long now = System.currentTimeMillis();
+                long ends = TimeUtil.applyAdjust(args[3], a.endsAt, now);
+                if (ends < 0) {
+                    plugin.messages().send(sender, "admin.auction.time-bad");
+                    return;
+                }
+                String result = plugin.auctions().adjustTime(sender.getName(), a, ends);
+                plugin.messages().send(sender, result, Vars.of("id", id,
+                        "ends", TimeUtil.format(a.endsAt, plugin.config().zone, TimeUtil.DATE_TIME_SHORT),
+                        "time", TimeUtil.formatShort(Math.max(0, a.endsAt - now), plugin.messages().plain("time.day", Map.of()),
+                                plugin.messages().plain("time.hour", Map.of()), plugin.messages().plain("time.minute", Map.of()))));
+            }
             case "shop" -> {
                 if (!perm(sender, "aethermart.admin.shop")) {
                     return;
@@ -165,6 +206,26 @@ public final class MartCommand implements TabExecutor {
                 }
             }
             default -> plugin.messages().send(sender, "command.unknown", Vars.of("label", "aethermart"));
+        }
+    }
+
+    /** 接受 12、#12、A-12、#A-12；格式錯誤回傳 -1。 */
+    private static long parseAuctionId(String s) {
+        String t = s.trim().toUpperCase(Locale.ROOT);
+        if (t.startsWith("#")) {
+            t = t.substring(1);
+        }
+        if (t.startsWith("A-")) {
+            t = t.substring(2);
+        }
+        if (t.isEmpty() || t.length() > 18) {
+            return -1;
+        }
+        try {
+            long id = Long.parseLong(t);
+            return id > 0 ? id : -1;
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 
@@ -211,6 +272,8 @@ public final class MartCommand implements TabExecutor {
                 {"aethermart.reload", "command.help.reload"},
                 {"aethermart.admin.use", "command.help.admin"},
                 {"aethermart.admin.auction", "command.help.admin-auction"},
+                {"aethermart.admin.auction", "command.help.admin-settle"},
+                {"aethermart.admin.auction", "command.help.admin-time"},
                 {"aethermart.admin.shop", "command.help.admin-shop"},
                 {"aethermart.admin.log", "command.help.admin-log"},
         };
@@ -261,8 +324,34 @@ public final class MartCommand implements TabExecutor {
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("admin")) {
             add(out, sender, "aethermart.admin.auction", "auction", args[1]);
+            add(out, sender, "aethermart.admin.auction", "settle", args[1]);
+            add(out, sender, "aethermart.admin.auction", "time", args[1]);
             add(out, sender, "aethermart.admin.shop", "shop", args[1]);
             add(out, sender, "aethermart.admin.log", "log", args[1]);
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("admin")
+                && (args[1].equalsIgnoreCase("settle") || args[1].equalsIgnoreCase("time"))
+                && sender.hasPermission("aethermart.admin.auction")) {
+            String prefix = args[2];
+            boolean time = args[1].equalsIgnoreCase("time");
+            for (Auction a : plugin.auctions().all()) {
+                if (time ? a.phase != Auction.Phase.ACTIVE : a.phase == Auction.Phase.SETTLING) {
+                    continue;
+                }
+                String id = String.valueOf(a.id);
+                if (id.startsWith(prefix)) {
+                    out.add(id);
+                }
+                if (out.size() >= 50) {
+                    break;
+                }
+            }
+        } else if (args.length == 4 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("time")
+                && sender.hasPermission("aethermart.admin.auction")) {
+            for (String v : new String[]{"+5m", "+30m", "+1h", "-5m", "-30m", "10m", "1h"}) {
+                if (v.startsWith(args[3])) {
+                    out.add(v);
+                }
+            }
         } else if (args.length == 3 && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("log")
                 && sender.hasPermission("aethermart.admin.log")) {
             String prefix = args[2].toLowerCase(Locale.ROOT);

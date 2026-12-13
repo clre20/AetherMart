@@ -53,6 +53,9 @@ discord:
       time: "00:00"
       # 當天沒有交易時也送一張「無交易」卡片
       send-when-empty: true
+  market:
+    # 公開頻道 ID：有新拍賣上架時發一張卡片給大家看；留空 = 不發
+    channel-id: ""
   personal:
     # 個人私訊通知（送到 DiscordLink 綁定的帳號）
     enabled: true

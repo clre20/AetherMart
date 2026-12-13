@@ -35,7 +35,7 @@ permissions:
     description: Open the admin menu
     default: op
   aethermart.admin.auction:
-    description: Manage auctions (force remove, pause, banned items, penalties)
+    description: Manage auctions (force remove, settle now, change end time, pause, banned items, penalties)
     default: op
   aethermart.admin.shop:
     description: Manage the system shop

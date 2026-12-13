@@ -91,7 +91,40 @@ public final class AuctionCreateMenu extends Menu {
         Currency c = plugin.currencies().get(draft.currency);
         Map<String, String> vars = vars(c);
         set(27, plugin.icons().of(Material.BARRIER, "gui.auction.create.cancel"), e -> viewer.closeInventory());
-        set(28, plugin.icons().filler());
+        if (draft.mode == Auction.Mode.BID) {
+            set(28, plugin.icons().of(Material.ANVIL, "gui.auction.create.raise", Vars.with(vars, "options", raiseOptions(c))), e -> {
+                // 左鍵循環：不限 → 快速選項 → 自訂 → 不限
+                List<BigDecimal> presets = plugin.market().raisePresets;
+                BigDecimal cur = draft.minRaise == null ? BigDecimal.ZERO : draft.minRaise;
+                int i = indexOf(presets, cur);
+                if (cur.signum() <= 0) {
+                    draft.minRaise = presets.get(0);
+                } else if (i >= 0 && i < presets.size() - 1) {
+                    draft.minRaise = presets.get(i + 1);
+                } else if (i == presets.size() - 1) {
+                    Currency rc = plugin.currencies().get(draft.currency);
+                    if (rc == null) {
+                        return;
+                    }
+                    // 取消或輸入錯誤就回到「不限」，下次再點重新循環
+                    draft.minRaise = BigDecimal.ZERO;
+                    askKeeping("auction.input.raise", Vars.of("currency", rc.name(), "max", rc.format(plugin.config().maxAmount)), text -> {
+                        BigDecimal v = CurrencyRegistry.parseAmount(text, rc, plugin.config().maxAmount);
+                        if (v == null || v.signum() <= 0) {
+                            plugin.messages().send(viewer, "common.bad-amount", Vars.of("decimals", rc.decimals()));
+                        } else {
+                            draft.minRaise = v;
+                        }
+                    });
+                    return;
+                } else {
+                    draft.minRaise = BigDecimal.ZERO;
+                }
+                refresh();
+            });
+        } else {
+            set(28, plugin.icons().filler());
+        }
         set(29, plugin.icons().of(draft.mode == Auction.Mode.FIXED ? Material.EMERALD : Material.GOLD_INGOT, "gui.auction.create.mode", vars), e -> {
             draft.mode = draft.mode == Auction.Mode.FIXED ? Auction.Mode.BID : Auction.Mode.FIXED;
             refresh();
@@ -128,7 +161,20 @@ public final class AuctionCreateMenu extends Menu {
                 }
             });
         });
-        set(32, plugin.icons().of(Material.CLOCK, "gui.auction.create.duration", vars), e -> askKeeping("auction.input.duration", Vars.of(
+        set(32, plugin.icons().of(Material.CLOCK, "gui.auction.create.duration", Vars.with(vars, "presets", presetText())), e -> {
+            // 左鍵循環切換預設時間
+            List<Long> presets = plugin.market().durationPresets;
+            long next = presets.get(0);
+            for (long p : presets) {
+                if (p > draft.duration) {
+                    next = p;
+                    break;
+                }
+            }
+            draft.duration = next;
+            refresh();
+        });
+        set(34, plugin.icons().of(Material.WRITABLE_BOOK, "gui.auction.create.duration-custom", vars), e -> askKeeping("auction.input.duration", Vars.of(
                 "min", duration(plugin.market().durationMin), "max", duration(plugin.market().durationMax)), text -> {
             long ms = TimeUtil.parseDurationMillis(text);
             if (ms < plugin.market().durationMin || ms > plugin.market().durationMax) {
@@ -139,7 +185,6 @@ public final class AuctionCreateMenu extends Menu {
             }
         }));
         set(33, plugin.icons().of(Material.BOOK, "gui.auction.create.info", vars));
-        set(34, plugin.icons().filler());
         updateConfirm(vars);
     }
 
@@ -180,11 +225,54 @@ public final class AuctionCreateMenu extends Menu {
                 "currency", c == null ? none : c.name(),
                 "price", draft.price == null || c == null ? none : c.format(draft.price),
                 "duration", duration(draft.duration),
+                "raise", draft.minRaise == null || draft.minRaise.signum() <= 0 || c == null
+                        ? plain("gui.auction.create.raise-none", Map.of()) : c.format(draft.minRaise),
                 "tax", c == null ? "0" : plugin.market().auctionTax(c.id()).stripTrailingZeros().toPlainString(),
                 "min", c == null ? "" : c.format(plugin.market().auctionMin(c.id())),
                 "used", plugin.auctions().listedBy(viewer.getUniqueId()).size(),
                 "limit", plugin.auctions().listingLimit(viewer),
                 "knock", plugin.market().knockIntervalMs / 60000, "knocks", plugin.market().knockCount);
+    }
+
+    private static int indexOf(List<BigDecimal> list, BigDecimal v) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).compareTo(v) == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** 每次加價按鈕上列出的選項：不限 / 快速選項 / 自訂，目前選中的高亮。 */
+    private String raiseOptions(Currency c) {
+        BigDecimal cur = draft.minRaise == null ? BigDecimal.ZERO : draft.minRaise;
+        List<BigDecimal> presets = plugin.market().raisePresets;
+        boolean custom = cur.signum() > 0 && indexOf(presets, cur) < 0;
+        String sep = plain("gui.auction.create.preset-separator", Map.of());
+        StringBuilder sb = new StringBuilder(option(plain("gui.auction.create.raise-none", Map.of()), cur.signum() <= 0));
+        for (BigDecimal p : presets) {
+            sb.append(sep).append(option(c == null ? p.toPlainString() : c.format(p), p.compareTo(cur) == 0));
+        }
+        String customText = custom ? (c == null ? cur.toPlainString() : c.format(cur)) : plain("gui.auction.create.raise-custom", Map.of());
+        return sb.append(sep).append(option(customText, custom)).toString();
+    }
+
+    private String option(String text, boolean current) {
+        return plain(current ? "gui.auction.create.preset-current" : "gui.auction.create.preset-other", Vars.of("time", text));
+    }
+
+    /** 時間按鈕上列出的預設選項，目前選中的標成高亮。 */
+    private String presetText() {
+        StringBuilder sb = new StringBuilder();
+        String d = plain("time.day", Map.of()), h = plain("time.hour", Map.of()), m = plain("time.minute", Map.of());
+        for (long p : plugin.market().durationPresets) {
+            if (!sb.isEmpty()) {
+                sb.append(plain("gui.auction.create.preset-separator", Map.of()));
+            }
+            String t = TimeUtil.formatShort(p, d, h, m);
+            sb.append(plain(p == draft.duration ? "gui.auction.create.preset-current" : "gui.auction.create.preset-other", Vars.of("time", t)));
+        }
+        return sb.toString();
     }
 
     private String duration(long ms) {

@@ -14,7 +14,12 @@ public final class PlayerData {
     public static final int N_REMOVED = 1 << 4;
     public static final int N_EXPIRED = 1 << 5;
     public static final int N_OUTBID = 1 << 6;
-    public static final int[] ALL = {N_PURCHASE, N_WON, N_SOLD, N_LISTED, N_REMOVED, N_EXPIRED, N_OUTBID};
+    public static final int N_ENDING = 1 << 7;
+    public static final int N_ADMIN = 1 << 8;
+    public static final int N_NEW_LISTING = 1 << 9;
+    public static final int[] ALL = {N_PURCHASE, N_WON, N_SOLD, N_LISTED, N_REMOVED, N_EXPIRED, N_OUTBID, N_ENDING, N_ADMIN, N_NEW_LISTING};
+    /** 遊戲內通知的開關存在同一個欄位的高 16 位元（Discord 用低位元）。 */
+    public static final int GAME_SHIFT = 16;
 
     /** 被關掉的通知（位元）；0 = 全開。 */
     public int disabledNotify;
@@ -26,6 +31,11 @@ public final class PlayerData {
 
     public boolean notifyEnabled(int flag) {
         return (disabledNotify & flag) == 0;
+    }
+
+    /** 遊戲內通知是否開啟。 */
+    public boolean gameEnabled(int flag) {
+        return (disabledNotify & (flag << GAME_SHIFT)) == 0;
     }
 
     public boolean banned(long now) {

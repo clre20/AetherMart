@@ -3,10 +3,10 @@ package clre20.aetherMart.gui.auction;
 import clre20.aetherMart.AetherMart;
 import clre20.aetherMart.auction.Auction;
 import clre20.aetherMart.currency.Currency;
-import clre20.aetherMart.currency.CurrencyRegistry;
 import clre20.aetherMart.gui.ConfirmMenu;
 import clre20.aetherMart.gui.Menu;
 import clre20.aetherMart.gui.Tickable;
+import clre20.aetherMart.util.TimeUtil;
 import clre20.aetherMart.util.Vars;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -15,13 +15,14 @@ import org.bukkit.inventory.ItemStack;
 import java.math.BigDecimal;
 import java.util.Map;
 
-/** 拍賣預覽：看整包內容（拿不走），購買、出價、下架；管理員可強制下架。 */
+/** 拍賣預覽：看整包內容（拿不走），購買、出價、下架；管理員可強制下架、立即結算、調整結束時間。 */
 public final class AuctionPreviewMenu extends Menu implements Tickable {
 
     private final long auctionId;
     private final Menu back;
     private final boolean admin;
     private long confirmUntil;
+    private long settleConfirmUntil;
     private int seenVersion = -1;
 
     public AuctionPreviewMenu(AetherMart plugin, Player viewer, long auctionId, Menu back) {
@@ -106,6 +107,63 @@ public final class AuctionPreviewMenu extends Menu implements Tickable {
                 }
                 goBack();
             });
+            boolean canAdjust = a.phase == Auction.Phase.ACTIVE;
+            Map<String, String> tv = Vars.with(vars, "ends", TimeUtil.format(a.endsAt, plugin.config().zone, TimeUtil.DATE_TIME_SHORT));
+            set(47, plugin.icons().of(canAdjust ? Material.COMPASS : Material.BARRIER,
+                    canAdjust ? "gui.auction.preview.time" : "gui.auction.preview.time-locked", tv), e -> {
+                if (!viewer.hasPermission("aethermart.admin.auction")) {
+                    plugin.messages().send(viewer, "common.no-permission");
+                    return;
+                }
+                if (a.phase != Auction.Phase.ACTIVE) {
+                    plugin.messages().send(viewer, "admin.auction.time-not-active", Vars.of("id", a.id));
+                    return;
+                }
+                ask("admin.input.time", tv, text -> {
+                    Auction cur = plugin.auctions().get(auctionId);
+                    if (!viewer.hasPermission("aethermart.admin.auction")) {
+                        plugin.messages().send(viewer, "common.no-permission");
+                    } else if (cur == null) {
+                        plugin.messages().send(viewer, "admin.auction.not-settleable", Vars.of("id", auctionId));
+                    } else {
+                        long now = System.currentTimeMillis();
+                        long ends = TimeUtil.applyAdjust(text, cur.endsAt, now);
+                        if (ends < 0) {
+                            plugin.messages().send(viewer, "admin.auction.time-bad");
+                        } else {
+                            String result = plugin.auctions().adjustTime(viewer.getName(), cur, ends);
+                            plugin.messages().send(viewer, result, Vars.of("id", cur.id,
+                                    "ends", TimeUtil.format(cur.endsAt, plugin.config().zone, TimeUtil.DATE_TIME_SHORT),
+                                    "time", AuctionIcons.remaining(plugin, cur.endsAt - now)));
+                        }
+                    }
+                    reopen();
+                });
+            });
+            boolean settleConfirming = System.currentTimeMillis() < settleConfirmUntil;
+            boolean settling = a.phase == Auction.Phase.SETTLING;
+            String settleKey = settling ? "gui.auction.preview.settling"
+                    : a.mode == Auction.Mode.BID && !a.bids.isEmpty()
+                    ? (settleConfirming ? "gui.auction.preview.settle-confirm" : "gui.auction.preview.settle")
+                    : (settleConfirming ? "gui.auction.preview.settle-confirm" : "gui.auction.preview.settle-expire");
+            set(52, plugin.icons().of(Material.CLOCK, settleKey, vars), e -> {
+                if (!viewer.hasPermission("aethermart.admin.auction")) {
+                    plugin.messages().send(viewer, "common.no-permission");
+                    return;
+                }
+                if (a.phase == Auction.Phase.SETTLING) {
+                    return;
+                }
+                if (System.currentTimeMillis() >= settleConfirmUntil) {
+                    settleConfirmUntil = System.currentTimeMillis() + 5000;
+                    refresh();
+                    return;
+                }
+                String result = plugin.auctions().forceSettle(viewer.getName(), a);
+                plugin.messages().send(viewer, result == null ? "admin.auction.not-settleable" : result,
+                        Vars.of("id", a.id, "seller", a.sellerName));
+                goBack();
+            });
             return;
         }
         if (a.seller.equals(viewer.getUniqueId())) {
@@ -149,27 +207,7 @@ public final class AuctionPreviewMenu extends Menu implements Tickable {
                 if (a.phase == Auction.Phase.SETTLING) {
                     return;
                 }
-                Currency c = plugin.currencies().get(a.currency);
-                if (c == null) {
-                    return;
-                }
-                ask("auction.input.bid", Vars.of("id", a.id, "min", c.format(plugin.auctions().minNextBid(a))), text -> {
-                    BigDecimal amount = CurrencyRegistry.parseAmount(text, c, plugin.config().maxAmount);
-                    if (amount == null) {
-                        plugin.messages().send(viewer, "common.bad-amount", Vars.of("decimals", c.decimals()));
-                        plugin.sounds().fail(viewer);
-                        reopen();
-                        return;
-                    }
-                    Map<String, String> out = new java.util.HashMap<>();
-                    if (!plugin.auctions().bid(viewer, a, amount, out)) {
-                        plugin.sounds().fail(viewer);
-                        reopen();
-                        return;
-                    }
-                    new clre20.aetherMart.gui.ResultMenu(plugin, viewer, "bid", out, AuctionIcons.icon(plugin, a, viewer, null),
-                            this::reopen, false).open();
-                });
+                new BidMenu(plugin, viewer, a.id, this).open();
             });
         }
     }

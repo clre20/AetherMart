@@ -23,6 +23,8 @@ final class Schema {
                       items {blob} NOT NULL, created {int} NOT NULL, ends {int} NOT NULL,
                       phase {key} NOT NULL, knock {int} NOT NULL DEFAULT 0, next_knock {int} NOT NULL DEFAULT 0,
                       receipt {key} NOT NULL DEFAULT '')""");
+            // 1.7.0：賣家設定的每次加價金額；'0' = 不限（照 auction.yml 的百分比規則）
+            st.addColumn("auctions", "min_raise", "{key} NOT NULL DEFAULT '0'");
             // bids 沒有主鍵；MySQL 沒有 rowid，另外加自動編號（依出價順序排序用）
             st.execute("CREATE TABLE IF NOT EXISTS bids (" + (st.mysql() ? "id {id}, " : "")
                     + "auction_id {int} NOT NULL, bidder {key} NOT NULL, bidder_name {key} NOT NULL, "

@@ -1,5 +1,5 @@
 # AetherMart 拍賣設定
-auction-version: 1
+auction-version: 2
 
 # 拍賣可以用的幣別（config.yml 的幣別 ID）
 allowed-currencies: [money, special]
@@ -16,16 +16,34 @@ min-price:
 
 # 拍賣時間範圍（一口價與競標共用）；格式 30m、12h、2d、1d12h
 duration:
-  min: 1h
+  min: 5m
   max: 7d
   default: 2d
+  # 上架介面「拍賣時間」按鈕左鍵循環的選項（超出 min～max 的會略過）；也可以按「自訂時間」用聊天輸入
+  presets: [5m, 30m, 1h, 6h, 12h, 1d, 2d, 3d, 7d]
+
+notify:
+  # 拍賣結束前多久提醒賣家與出價者（遊戲內＋Discord 私訊）；0 = 不提醒
+  # 拍賣時間比這個短就不提醒
+  ending-soon: 1m
+  new-listing:
+    # 有新拍賣上架時，在遊戲內通知其他線上玩家（玩家可在個人設定關掉）
+    # Discord 公開頻道卡片在 config.yml 的 discord.market.channel-id 設定
+    broadcast: true
+    # 同一位賣家的上架通知至少間隔多久（防止連續上架洗頻）；0 = 不限制
+    cooldown: 1m
 
 # 每人同時上架數量；可用權限 aethermart.limit.<數字> 加碼
 default-listing-limit: 3
 
 bidding:
-  # 每次加價至少加目前價格的幾 %
+  # 每次加價至少加目前價格的幾 %（賣家選「不限」時用這條規則）
   min-raise-percent: 5
+  # 加價快速選項（最多 5 個）：
+  # - 賣家建立競標時，「每次加價」按鈕左鍵循環：不限 → 這些金額 → 自訂
+  #   設了金額後，下次最低出價 = 目前最高價 + 這個金額（取代上面的百分比）
+  # - 出價者出價時可直接點「+金額」快速出價
+  raise-presets: [10, 100, 1000]
   knock:
     # 結束時間到後，每幾分鐘敲一槌
     interval-minutes: 5

@@ -1,0 +1,13 @@
+# Old default texts from AetherMart 1.6.0 (messages-version 3). On upgrade, entries in your file that still match these exactly are replaced with the new wording; edited ones are kept.
+auction:
+  bid:
+    outbid: "&eYour bid on auction #A-{id} was outbid. Highest is now &6{price}&e."
+gui:
+  auction:
+    create:
+      duration:
+        lore: ["&eLeft-click to enter (for example 12h, 2d)"]
+  settings:
+    notify:
+      outbid:
+        lore: ["&7Status: {state}", "", "&eLeft-click to toggle"]

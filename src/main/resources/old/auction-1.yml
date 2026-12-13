@@ -1,0 +1,3 @@
+# AetherMart 拍賣設定 v1 的預設值（升級時比對用，沒改過的項目會換成新預設）
+duration:
+  min: 1h

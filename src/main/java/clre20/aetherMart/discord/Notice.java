@@ -11,6 +11,8 @@ public final class Notice {
     public static final String PERSONAL = "personal";
     public static final String ADMIN = "admin";
     public static final String DAILY = "daily";
+    /** 公開頻道（新拍賣上架）。 */
+    public static final String MARKET = "market";
     /** 每日收據：一位玩家在 [from, to) 期間的收據合併寄送。 */
     public static final String RECEIPTS = "receipts";
 

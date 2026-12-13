@@ -1,0 +1,17 @@
+# Old default texts from AetherMart 1.7.0 (messages-version 4). On upgrade, entries in your file that still match these exactly are replaced with the new wording; edited ones are kept.
+gui:
+  auction:
+    preview:
+      info-bid:
+        lore:
+          - "&7Seller: &f{seller}"
+          - "&7Contents: {slots} slots, {count} items"
+          - "&7Starting price: &f{start}"
+          - "&7Highest bid: &e{price} ({bidder})"
+          - "&7Next minimum bid: &e{min}"
+          - "&7Currency: &f{currency} (buyer pays {tax}% tax)"
+          - "{status}"
+          - ""
+          - "&8Bids only check your balance; you pay when the hammer falls"
+      bid:
+        lore: ["&7Minimum {min}, plus {tax}% tax", "", "&eLeft-click to enter a bid"]

@@ -5,6 +5,7 @@ import clre20.aetherMart.currency.Currency;
 import clre20.aetherMart.data.TradeRecord;
 import clre20.aetherMart.data.TradeStore;
 import clre20.aetherMart.player.ClaimEntry;
+import clre20.aetherMart.player.PlayerData;
 import clre20.aetherMart.util.ItemCodec;
 import clre20.aetherMart.util.TimeUtil;
 import clre20.aetherMart.util.Texts;
@@ -52,6 +53,8 @@ public final class AuctionService {
         public String currency;
         public BigDecimal price;
         public long duration;
+        /** 競標每次加價；0 = 不限。 */
+        public BigDecimal minRaise = BigDecimal.ZERO;
     }
 
     private record Event(long time, long id) {
@@ -62,6 +65,10 @@ public final class AuctionService {
     private final PriorityQueue<Event> events = new PriorityQueue<>(Comparator.comparingLong(Event::time).thenComparingLong(Event::id));
     private final Map<Long, CompletableFuture<?>> pending = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Queue<Runnable> deferred = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** 快結束提醒（時間 = 結束時間 - 提醒長度）；過期或時間改過的項目在取出時略過。 */
+    private final PriorityQueue<Event> reminders = new PriorityQueue<>(Comparator.comparingLong(Event::time).thenComparingLong(Event::id));
+    /** 賣家 → 上次發新上架通知的時間（防洗頻）；只存 UUID，過期項目順手清掉。 */
+    private final Map<UUID, Long> lastListingNotice = new HashMap<>();
     private BukkitTask ticker;
     private int version;
 
@@ -76,6 +83,7 @@ public final class AuctionService {
         long now = System.currentTimeMillis();
         active.clear();
         events.clear();
+        reminders.clear();
         List<Auction> resettle = new ArrayList<>();
         for (Auction a : loaded) {
             active.put(a.id, a);
@@ -88,6 +96,7 @@ public final class AuctionService {
                 continue;
             }
             schedule(a);
+            scheduleReminder(a, now);
         }
         version++;
         ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
@@ -152,6 +161,7 @@ public final class AuctionService {
                             Auction.Mode.valueOf(rs.getString("mode")), rs.getString("currency"), new BigDecimal(rs.getString("price")),
                             ItemCodec.decodeList(rs.getBytes("items")), rs.getLong("created"), rs.getLong("ends"), rs.getString("receipt"));
                     a.phase = Auction.Phase.valueOf(rs.getString("phase"));
+                    a.minRaise = readRaise(rs.getString("min_raise"));
                     a.knock = rs.getInt("knock");
                     a.nextKnockAt = rs.getLong("next_knock");
                     map.put(id, a);
@@ -174,6 +184,15 @@ public final class AuctionService {
         return new ArrayList<>(map.values());
     }
 
+    private static BigDecimal readRaise(String s) {
+        try {
+            BigDecimal v = s == null ? BigDecimal.ZERO : new BigDecimal(s.trim());
+            return v.signum() > 0 ? v : BigDecimal.ZERO;
+        } catch (NumberFormatException e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
     private String searchText(Auction a) {
         StringBuilder sb = new StringBuilder(a.sellerName.toLowerCase(Locale.ROOT));
         for (ItemStack i : a.items) {
@@ -190,6 +209,27 @@ public final class AuctionService {
 
     private void schedule(Auction a) {
         events.add(new Event(a.nextEventAt(), a.id));
+    }
+
+    /** 排快結束提醒；拍賣總長比提醒長度短、或提醒時間已過就不排。 */
+    private void scheduleReminder(Auction a, long now) {
+        long before = plugin.market().endingSoonMs;
+        if (before <= 0 || a.phase != Auction.Phase.ACTIVE) {
+            return;
+        }
+        long at = a.endsAt - before;
+        if (at > now && at > a.created) {
+            reminders.add(new Event(at, a.id));
+        }
+    }
+
+    /** 重新載入設定後，依新的提醒長度重排。 */
+    public void rescheduleReminders() {
+        reminders.clear();
+        long now = System.currentTimeMillis();
+        for (Auction a : active.values()) {
+            scheduleReminder(a, now);
+        }
     }
 
     /** 每秒：只看最早到期的項目。 */
@@ -212,6 +252,79 @@ public final class AuctionService {
                 knock(a, now);
             }
         }
+        long before = plugin.market().endingSoonMs;
+        guard = 0;
+        while (!reminders.isEmpty() && reminders.peek().time() <= now && guard++ < 200) {
+            Event e = reminders.poll();
+            Auction a = active.get(e.id());
+            if (a == null || before <= 0 || a.phase != Auction.Phase.ACTIVE || a.endsAt - before != e.time() || a.endsAt <= now) {
+                continue;
+            }
+            Map<String, String> vars = Vars.of("id", a.id, "time", durationText(a.endsAt - now), "price", fmt(a.currency, a.currentPrice()),
+                    "items", summary(a), "ends", TimeUtil.format(a.endsAt, plugin.config().zone, TimeUtil.DATE_TIME_SHORT));
+            notifyParties(a, PlayerData.N_ENDING, "auction.ending-soon", "discord.dm.ending-soon", vars, true);
+        }
+    }
+
+    /**
+     * 通知賣家（可選）與所有出價者：遊戲內（玩家可關）＋ Discord 私訊（玩家可關）。
+     * 同一位出價者只通知一次。
+     */
+    private void notifyParties(Auction a, int flag, String gameKey, String dmKey, Map<String, String> vars, boolean includeSeller) {
+        Map<UUID, String> to = new LinkedHashMap<>();
+        if (includeSeller) {
+            to.put(a.seller, a.sellerName);
+        }
+        for (Auction.Bid b : a.bids) {
+            if (!b.bidder().equals(a.seller)) {
+                to.putIfAbsent(b.bidder(), b.name());
+            }
+        }
+        for (Map.Entry<UUID, String> t : to.entrySet()) {
+            Map<String, String> v = Vars.with(vars, "player", t.getValue());
+            Player p = Bukkit.getPlayer(t.getKey());
+            if (p != null) {
+                PlayerData d = plugin.players().get(t.getKey());
+                if (d == null || d.gameEnabled(flag)) {
+                    plugin.messages().send(p, gameKey, v);
+                    plugin.sounds().notice(p);
+                }
+            }
+            plugin.notifier().personal(t.getKey(), t.getValue(), flag, dmKey, v, null);
+        }
+    }
+
+    /** 新拍賣上架：通知其他線上玩家（玩家可關）與 Discord 公開頻道；同一位賣家有冷卻時間。 */
+    private void announceListing(Auction a, Currency c) {
+        var m = plugin.market();
+        long now = System.currentTimeMillis();
+        if (m.newListingCooldownMs > 0) {
+            Long last = lastListingNotice.get(a.seller);
+            if (last != null && now - last < m.newListingCooldownMs) {
+                return;
+            }
+            if (lastListingNotice.size() > 256) {
+                lastListingNotice.values().removeIf(t -> now - t >= m.newListingCooldownMs);
+            }
+            lastListingNotice.put(a.seller, now);
+        }
+        Map<String, String> vars = Vars.of("id", a.id, "seller", a.sellerName,
+                "mode", plugin.messages().plain(a.mode == Auction.Mode.FIXED ? "auction.mode.fixed" : "auction.mode.bid", Map.of()),
+                "price", c.format(a.price), "items", summary(a), "time", durationText(a.endsAt - now),
+                "ends", TimeUtil.format(a.endsAt, plugin.config().zone, TimeUtil.DATE_TIME_SHORT));
+        if (m.newListingBroadcast) {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                if (p.getUniqueId().equals(a.seller) || !p.hasPermission("aethermart.use")) {
+                    continue;
+                }
+                PlayerData d = plugin.players().get(p.getUniqueId());
+                if (d != null && !d.gameEnabled(PlayerData.N_NEW_LISTING)) {
+                    continue;
+                }
+                plugin.messages().send(p, "auction.new-listing", vars);
+            }
+        }
+        plugin.notifier().market("discord.market.listed", vars);
     }
 
     private void startKnocking(Auction a, long now) {
@@ -348,6 +461,11 @@ public final class AuctionService {
         if (h == null) {
             return a.price;
         }
+        if (a.minRaise.signum() > 0) {
+            // 賣家設定了每次加價：取代百分比規則
+            BigDecimal step = c == null ? a.minRaise : c.ceil(a.minRaise);
+            return h.amount().add(step);
+        }
         BigDecimal next = h.amount().multiply(BigDecimal.valueOf(100).add(plugin.market().minRaisePercent))
                 .divide(BigDecimal.valueOf(100));
         next = c == null ? next : c.ceil(next);
@@ -402,6 +520,10 @@ public final class AuctionService {
             if (d.price.compareTo(min) < 0 || d.price.compareTo(plugin.config().maxAmount) > 0) {
                 out.add(g.reason("reason.price-range", Vars.of("min", c.format(min), "max", c.format(plugin.config().maxAmount))));
             }
+        }
+        if (d.mode == Auction.Mode.BID && d.minRaise != null && c != null
+                && (d.minRaise.signum() < 0 || d.minRaise.compareTo(plugin.config().maxAmount) > 0)) {
+            out.add(g.reason("reason.raise-range", Vars.of("max", c.format(plugin.config().maxAmount))));
         }
         long duration = d.duration <= 0 ? plugin.market().durationDefault : d.duration;
         if (duration < plugin.market().durationMin || duration > plugin.market().durationMax) {
@@ -474,6 +596,11 @@ public final class AuctionService {
             plugin.messages().send(p, "auction.create.duration-range");
             return false;
         }
+        BigDecimal raise = d.mode == Auction.Mode.BID && d.minRaise != null && d.minRaise.signum() > 0 ? c.ceil(d.minRaise) : BigDecimal.ZERO;
+        if (raise.compareTo(plugin.config().maxAmount) > 0) {
+            plugin.messages().send(p, "auction.create.raise-range", Vars.of("max", c.format(plugin.config().maxAmount)));
+            return false;
+        }
         if (listedBy(p.getUniqueId()).size() >= listingLimit(p)) {
             plugin.messages().send(p, "auction.create.limit", Vars.of("limit", listingLimit(p)));
             return false;
@@ -493,14 +620,16 @@ public final class AuctionService {
             copy.add(i.clone());
         }
         Auction a = new Auction(id, p.getUniqueId(), p.getName(), d.mode, d.currency, c.round(d.price), copy, now, now + duration, receipt);
+        a.minRaise = raise;
         a.searchText = searchText(a);
         java.util.Arrays.fill(d.items, null);
         active.put(id, a);
         schedule(a);
+        scheduleReminder(a, now);
         version++;
         byte[] blob = ItemCodec.encodeList(copy);
         plugin.db().execute(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement("INSERT INTO auctions(id,seller,seller_name,mode,currency,price,items,created,ends,phase,knock,next_knock,receipt) VALUES(?,?,?,?,?,?,?,?,?,?,0,0,?)")) {
+            try (PreparedStatement ps = conn.prepareStatement("INSERT INTO auctions(id,seller,seller_name,mode,currency,price,items,created,ends,phase,knock,next_knock,receipt,min_raise) VALUES(?,?,?,?,?,?,?,?,?,?,0,0,?,?)")) {
                 ps.setLong(1, a.id);
                 ps.setString(2, a.seller.toString());
                 ps.setString(3, a.sellerName);
@@ -512,6 +641,7 @@ public final class AuctionService {
                 ps.setLong(9, a.endsAt);
                 ps.setString(10, a.phase.name());
                 ps.setString(11, receipt);
+                ps.setString(12, a.minRaise.toPlainString());
                 ps.executeUpdate();
             }
         });
@@ -523,6 +653,7 @@ public final class AuctionService {
         plugin.messages().send(p, "auction.create.done", Vars.of("id", a.id, "price", c.format(a.price)));
         plugin.sounds().success(p);
         plugin.receipts().auctionListed(a);
+        announceListing(a, c);
         if (out != null) {
             out.put("id", String.valueOf(a.id));
             out.put("mode", plugin.messages().plain(a.mode == Auction.Mode.FIXED ? "auction.mode.fixed" : "auction.mode.bid", Map.of()));
@@ -678,8 +809,11 @@ public final class AuctionService {
         }
         if (prev != null && !prev.bidder().equals(p.getUniqueId())) {
             Player old = Bukkit.getPlayer(prev.bidder());
-            if (old != null) {
-                plugin.messages().send(old, "auction.bid.outbid", Vars.of("id", a.id, "price", c.format(amount)));
+            PlayerData od = old == null ? null : plugin.players().get(old.getUniqueId());
+            if (old != null && (od == null || od.gameEnabled(PlayerData.N_OUTBID))) {
+                plugin.messages().send(old, "auction.bid.outbid", Vars.of("id", a.id, "price", c.format(amount),
+                        "min", c.format(minNextBid(a))));
+                plugin.sounds().notice(old);
             }
             plugin.receipts().outbid(a, prev, amount, minNextBid(a));
         }
@@ -708,8 +842,78 @@ public final class AuctionService {
         }
         endWithReturn(a, TradeRecord.Type.FORCE_REMOVE, ClaimEntry.Source.REMOVED, admin);
         plugin.activity().log("ADMIN", admin + " force removed auction #" + a.id + " of " + a.sellerName);
+        if (!a.bids.isEmpty()) {
+            // 賣家已有下架明細；這裡只通知出價者
+            notifyParties(a, PlayerData.N_ADMIN, "auction.admin-removed", "discord.dm.admin-removed",
+                    Vars.of("id", a.id, "admin", admin, "items", summary(a)), false);
+        }
         plugin.notifier().admin("discord.admin.force-removed", Vars.of("admin", admin, "id", a.id, "seller", a.sellerName, "items", summary(a)));
         return true;
+    }
+
+    /**
+     * 管理員立即結算：一口價或沒人出價的競標直接到期退回賣家；
+     * 有人出價就跳過剩餘時間與落槌，馬上向最高出價者扣款（付不出錢照常懲罰並換下一位）。
+     *
+     * @return 訊息鍵；null 代表這筆拍賣已不存在或正在結算
+     */
+    public String forceSettle(String admin, Auction a) {
+        if (active.get(a.id) != a || a.phase == Auction.Phase.SETTLING) {
+            return null;
+        }
+        boolean charge = a.mode == Auction.Mode.BID && !a.bids.isEmpty();
+        plugin.activity().log("ADMIN", admin + " force settled auction #" + a.id + " of " + a.sellerName
+                + (charge ? ", highest " + a.currentPrice().toPlainString() : ", no buyer"));
+        plugin.notifier().admin("discord.admin.force-settled", Vars.of("admin", admin, "id", a.id, "seller", a.sellerName,
+                "price", fmt(a.currency, a.currentPrice()), "items", summary(a)));
+        Map<String, String> vars = Vars.of("id", a.id, "admin", admin, "price", fmt(a.currency, a.currentPrice()), "items", summary(a));
+        if (!charge) {
+            notifyParties(a, PlayerData.N_ADMIN, "auction.admin-settled-expire", "discord.dm.admin-settled-expire", vars, true);
+            expire(a, false);
+            return "admin.auction.settled-expired";
+        }
+        notifyParties(a, PlayerData.N_ADMIN, "auction.admin-settled", "discord.dm.admin-settled", vars, true);
+        settle(a);
+        return "admin.auction.settled";
+    }
+
+    /**
+     * 管理員調整結束時間（只限還沒到結束時間的拍賣；落槌中與結算中不能改）。
+     * 新時間早於現在就視為立刻到期，下一秒照一般流程結束。
+     *
+     * @return 訊息鍵
+     */
+    public String adjustTime(String admin, Auction a, long newEnds) {
+        if (active.get(a.id) != a) {
+            return "admin.auction.not-settleable";
+        }
+        if (a.phase != Auction.Phase.ACTIVE) {
+            return "admin.auction.time-not-active";
+        }
+        long now = System.currentTimeMillis();
+        long old = a.endsAt;
+        a.endsAt = Math.max(now, newEnds);
+        long ends = a.endsAt;
+        long id = a.id;
+        plugin.db().execute(c -> {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE auctions SET ends=? WHERE id=?")) {
+                ps.setLong(1, ends);
+                ps.setLong(2, id);
+                ps.executeUpdate();
+            }
+        });
+        schedule(a);
+        scheduleReminder(a, now);
+        version++;
+        String oldText = TimeUtil.format(old, plugin.config().zone, TimeUtil.DATE_TIME_SHORT);
+        String newText = TimeUtil.format(ends, plugin.config().zone, TimeUtil.DATE_TIME_SHORT);
+        plugin.activity().log("ADMIN", admin + " changed end time of auction #" + a.id + " of " + a.sellerName + ": "
+                + TimeUtil.format(old, plugin.config().zone, TimeUtil.DATE_TIME) + " -> " + TimeUtil.format(ends, plugin.config().zone, TimeUtil.DATE_TIME));
+        Map<String, String> vars = Vars.of("id", a.id, "admin", admin, "seller", a.sellerName, "old", oldText, "ends", newText,
+                "time", durationText(ends - now), "items", summary(a));
+        plugin.notifier().admin("discord.admin.time-changed", vars);
+        notifyParties(a, PlayerData.N_ADMIN, "auction.admin-time-changed", "discord.dm.admin-time-changed", vars, true);
+        return "admin.auction.time-changed";
     }
 
     private void expire(Auction a, boolean allFailed) {
@@ -958,6 +1162,8 @@ public final class AuctionService {
             ticker.cancel();
             ticker = null;
         }
+        reminders.clear();
+        lastListingNotice.clear();
         long deadline = System.currentTimeMillis() + 10_000L;
         while (System.currentTimeMillis() < deadline) {
             for (CompletableFuture<?> f : new ArrayList<>(pending.values())) {

@@ -227,6 +227,7 @@ public final class AetherMart extends JavaPlugin {
             }, 100L);
         }
         currencies.checkAll(messages);
+        auctions.rescheduleReminders();
     }
 
     private void tickMenus() {

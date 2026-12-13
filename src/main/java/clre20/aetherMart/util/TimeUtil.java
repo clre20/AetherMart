@@ -54,6 +54,27 @@ public final class TimeUtil {
         return total;
     }
 
+    /**
+     * 管理員調整結束時間：+30m 延長、-10m 縮短、30m 直接設成「從現在起還剩 30 分鐘」。
+     * 回傳新的結束時間；格式錯誤回傳 -1。
+     */
+    public static long applyAdjust(String input, long endsAt, long now) {
+        if (input == null) {
+            return -1;
+        }
+        String s = input.trim();
+        char sign = s.isEmpty() ? ' ' : s.charAt(0);
+        long d = parseDurationMillis(sign == '+' || sign == '-' ? s.substring(1) : s);
+        if (d <= 0) {
+            return -1;
+        }
+        return switch (sign) {
+            case '+' -> endsAt + d;
+            case '-' -> endsAt - d;
+            default -> now + d;
+        };
+    }
+
     /** 解析 yyyy-MM-dd HH:mm；錯誤時回傳 -1。 */
     public static long parseDateTime(String input, ZoneId zone) {
         try {
