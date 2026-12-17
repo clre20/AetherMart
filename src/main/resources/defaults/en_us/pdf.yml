@@ -42,6 +42,7 @@ text:
     by-type: "By type"
     top: "Top 10 sales"
     all: "All trades"
+    suspicious: "Suspicious trades"
   columns:
     index: "#"
     item: "Item"
@@ -59,6 +60,11 @@ text:
     buyer: "Buyer"
     seller: "Seller"
     goods: "Items"
+    reason: "Reason"
+  suspicious:
+    quick: "sold {time} after listing"
+    repeat: "{count} low-price sales between the same pair"
+    separator: "; "
   fields:
     id: "Statement no."
     time: "Date"

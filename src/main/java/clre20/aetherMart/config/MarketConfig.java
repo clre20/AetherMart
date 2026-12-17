@@ -1,6 +1,7 @@
 package clre20.aetherMart.config;
 
 import clre20.aetherMart.util.TimeUtil;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -48,6 +49,19 @@ public final class MarketConfig {
     public int penaltyBanDays;
     public BigDecimal penaltyFinePercent;
 
+    /** 禁止上架的物品標籤：value 為 null 時只要有這個標籤就擋。 */
+    public record TagRule(NamespacedKey key, String value) {
+    }
+
+    public final List<TagRule> bannedTags = new ArrayList<>();
+    /** 一口價上架後多久才能被買；0 = 不限制。 */
+    public long buyDelayMs;
+    public boolean suspiciousEnabled;
+    /** 低價門檻（成交價不超過這個金額才算）；沒列的幣別不檢查。 */
+    public final Map<String, BigDecimal> suspiciousLowPrice = new HashMap<>();
+    public long suspiciousQuickMs;
+    public int suspiciousRepeatCount;
+
     public void load(JavaPlugin plugin) {
         YamlConfiguration s = YamlFiles.load(plugin, new File(plugin.getDataFolder(), "shop.yml"), "shop.yml", Set.of("tax", "min-price"));
         readMap(s.getConfigurationSection("tax"), shopTax, BigDecimal.ZERO, true);
@@ -75,7 +89,8 @@ public final class MarketConfig {
             quantityButtons.addAll(List.of(1, 2, 4, 8, 16, 32));
         }
 
-        YamlConfiguration a = YamlFiles.load(plugin, new File(plugin.getDataFolder(), "auction.yml"), "auction.yml", Set.of("tax", "min-price"));
+        YamlConfiguration a = YamlFiles.load(plugin, new File(plugin.getDataFolder(), "auction.yml"), "auction.yml",
+                Set.of("tax", "min-price", "anti-transfer.suspicious.low-price"));
         auctionCurrencies.clear();
         for (String id : a.getStringList("allowed-currencies")) {
             auctionCurrencies.add(id.toLowerCase(Locale.ROOT));
@@ -128,6 +143,47 @@ public final class MarketConfig {
         knockCount = MainConfig.clamp(a.getInt("bidding.knock.count", 3), 1, 20);
         penaltyBanDays = MainConfig.clamp(a.getInt("penalty.ban-days", 7), 0, 36500);
         penaltyFinePercent = percent(a.getString("penalty.fine-percent", "10"), new BigDecimal("10"));
+
+        bannedTags.clear();
+        for (String spec : a.getStringList("banned-tags")) {
+            TagRule rule = tagRule(spec);
+            if (rule == null) {
+                plugin.getLogger().warning(ConsoleText.t("banned-tag-invalid", "tag", spec));
+            } else if (bannedTags.size() < 100) {
+                bannedTags.add(rule);
+            }
+        }
+        buyDelayMs = optionalDur(a.getString("anti-transfer.buy-delay", "5m"), 300_000L);
+        suspiciousEnabled = a.getBoolean("anti-transfer.suspicious.enabled", true);
+        readMap(a.getConfigurationSection("anti-transfer.suspicious.low-price"), suspiciousLowPrice, BigDecimal.ZERO, false);
+        suspiciousQuickMs = optionalDur(a.getString("anti-transfer.suspicious.quick-buy", "10m"), 600_000L);
+        suspiciousRepeatCount = MainConfig.clamp(a.getInt("anti-transfer.suspicious.repeat-count", 2), 0, 1000);
+    }
+
+    /** 「命名空間:鍵」或「命名空間:鍵=值」；格式錯誤回傳 null。 */
+    private static TagRule tagRule(String spec) {
+        if (spec == null) {
+            return null;
+        }
+        String s = spec.trim();
+        String value = null;
+        int eq = s.indexOf('=');
+        if (eq >= 0) {
+            value = s.substring(eq + 1).trim();
+            s = s.substring(0, eq).trim();
+            if (value.isEmpty()) {
+                value = null;
+            }
+        }
+        if (s.indexOf(':') <= 0) {
+            return null;
+        }
+        try {
+            NamespacedKey key = NamespacedKey.fromString(s.toLowerCase(Locale.ROOT));
+            return key == null ? null : new TagRule(key, value);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static long dur(String s, long fallback) {
@@ -186,5 +242,11 @@ public final class MarketConfig {
 
     public BigDecimal auctionMin(String currency) {
         return auctionMinPrice.getOrDefault(currency, BigDecimal.ONE);
+    }
+
+    /** 可疑交易的低價：成交價不超過該幣別的門檻；沒設門檻的幣別一律不算。 */
+    public boolean suspiciousLow(String currency, BigDecimal price) {
+        BigDecimal limit = currency == null ? null : suspiciousLowPrice.get(currency.toLowerCase(Locale.ROOT));
+        return limit != null && limit.signum() > 0 && price != null && price.compareTo(limit) <= 0;
     }
 }

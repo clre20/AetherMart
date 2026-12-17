@@ -31,6 +31,10 @@ public final class PdfRenderer {
     private static final Color HEAD = new Color(0xE3EEF0);
     private static final Color LIGHT = new Color(0xCFE3E6);
     private static final Color MINUS = new Color(0xB91C1C);
+    /** 表格格子左右留白。 */
+    private static final float CELL_PAD = 8;
+    /** 表格格子最多換幾行，再多就以「…」結尾。 */
+    private static final int MAX_LINES = 3;
 
     /** 表格欄位。 */
     record Col(String title, float width, char align) {
@@ -147,30 +151,56 @@ public final class PdfRenderer {
             need(20 + rh * (rows.size() <= 12 ? Math.max(1, rows.size()) : 1));
             tableHead(cols);
             for (int i = 0; i < rows.size(); i++) {
-                if (y - rh < 70) {
+                List<Cell> r = rows.get(i);
+                // 太長的文字換行（最多 MAX_LINES 行），整列跟著變高
+                List<List<String>> lines = new ArrayList<>(cols.size());
+                int extra = 0;
+                for (int k = 0; k < cols.size(); k++) {
+                    Cell cell = k < r.size() ? r.get(k) : Cell.of("");
+                    float size = twoLine && cell.sub() != null ? 10 : (twoLine ? 9.5f : 8.5f);
+                    List<String> w = c.wrap(cell.main() == null ? "" : cell.main(), false, size, cols.get(k).width() - 2 * CELL_PAD, MAX_LINES);
+                    lines.add(w);
+                    extra = Math.max(extra, w.size() - 1);
+                }
+                float lh = twoLine ? 12 : 11;
+                float h = rh + extra * lh;
+                if (y - h < 70) {
                     nextPage(null);
                     tableHead(cols);
                 }
                 if (i % 2 == 1) {
-                    c.fillRect(M, y - rh, PdfCanvas.W - 2 * M, rh, ZEBRA);
+                    c.fillRect(M, y - h, PdfCanvas.W - 2 * M, h, ZEBRA);
                 }
                 float x = M;
-                List<Cell> r = rows.get(i);
                 for (int k = 0; k < cols.size(); k++) {
                     Col col = cols.get(k);
                     Cell cell = k < r.size() ? r.get(k) : Cell.of("");
+                    List<String> w = lines.get(k);
                     if (twoLine && cell.sub() != null) {
-                        cell(cell.main(), x, y - 13, col, false, 10, INK);
-                        cell(cell.sub(), x, y - 25, col, false, 7.5f, MUTED);
+                        for (int j = 0; j < w.size(); j++) {
+                            cellLine(w.get(j), x, y - 13 - j * lh, col, false, 10, INK);
+                        }
+                        cell(cell.sub(), x, y - 25 - (w.size() - 1) * lh, col, false, 7.5f, MUTED);
                     } else {
-                        cell(cell.main(), x, y - (twoLine ? 18 : 14), col, false, twoLine ? 9.5f : 8.5f, INK);
+                        for (int j = 0; j < w.size(); j++) {
+                            cellLine(w.get(j), x, y - (twoLine ? 18 : 14) - j * lh, col, false, twoLine ? 9.5f : 8.5f, INK);
+                        }
                     }
                     x += col.width();
                 }
-                y -= rh;
+                y -= h;
                 c.line(M, y, PdfCanvas.W - M, y, 0.5f, LINE);
             }
             y -= 22;
+        }
+
+        /** 已經換好行的一行文字（不再截斷）。 */
+        private void cellLine(String t, float x, float yy, Col col, boolean isBold, float size, Color color) throws IOException {
+            switch (col.align()) {
+                case 'r' -> c.textRight(t, x + col.width() - CELL_PAD, yy, isBold, size, color);
+                case 'c' -> c.textCenter(t, x + col.width() / 2, yy, isBold, size, color);
+                default -> c.text(t, x + CELL_PAD, yy, isBold, size, color);
+            }
         }
 
         private void tableHead(List<Col> cols) throws IOException {
@@ -184,13 +214,7 @@ public final class PdfRenderer {
         }
 
         private void cell(String text, float x, float yy, Col col, boolean isBold, float size, Color color) throws IOException {
-            float pad = 8;
-            String t = c.fit(text == null ? "" : text, isBold, size, col.width() - 2 * pad);
-            switch (col.align()) {
-                case 'r' -> c.textRight(t, x + col.width() - pad, yy, isBold, size, color);
-                case 'c' -> c.textCenter(t, x + col.width() / 2, yy, isBold, size, color);
-                default -> c.text(t, x + pad, yy, isBold, size, color);
-            }
+            cellLine(c.fit(text == null ? "" : text, isBold, size, col.width() - 2 * CELL_PAD), x, yy, col, isBold, size, color);
         }
 
         void amounts(List<Receipt.Total> totals, String stampDate) throws IOException {
@@ -516,6 +540,22 @@ public final class PdfRenderer {
                 }
                 d.section(s.topTitles.get(i), 16 + 20 + 20 * top.size());
                 d.table(cols, rows(top), false);
+            }
+            if (!s.suspects.isEmpty()) {
+                d.section(d.tx("sections.suspicious"), 80);
+                List<Col> sc = new ArrayList<>();
+                sc.add(new Col(d.tx("columns.time"), 50, 'l'));
+                sc.add(new Col(d.tx("columns.buyer"), 78, 'l'));
+                sc.add(new Col(d.tx("columns.seller"), 78, 'l'));
+                sc.add(new Col(d.tx("columns.money"), 80, 'r'));
+                sc.add(new Col(d.tx("columns.reason"), 120, 'l'));
+                sc.add(3, new Col(d.tx("columns.goods"), PdfCanvas.W - 2 * M - (50 + 78 + 78 + 80 + 120), 'l'));
+                List<List<Cell>> sr = new ArrayList<>();
+                for (DailySummary.Suspect x : s.suspects) {
+                    sr.add(List.of(Cell.of(x.time()), Cell.of(x.buyer()), Cell.of(x.seller()), Cell.of(x.goods()),
+                            Cell.of(x.amount()), Cell.of(x.reason())));
+                }
+                d.table(sc, sr, false);
             }
             if (s.all.isEmpty()) {
                 d.notes(List.of(d.tx("notes.daily-empty")));

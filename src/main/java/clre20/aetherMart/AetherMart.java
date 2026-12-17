@@ -131,7 +131,7 @@ public final class AetherMart extends JavaPlugin {
 
             shop = new ShopService(this);
             shop.load();
-            banned = new BannedItems(db, getLogger());
+            banned = new BannedItems(db, getLogger(), () -> market.bannedTags);
             banned.load();
             auctions = new AuctionService(this);
             auctions.load();

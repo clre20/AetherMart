@@ -42,6 +42,7 @@ text:
     by-type: "依類型"
     top: "前 10 大成交"
     all: "全部交易"
+    suspicious: "可疑交易"
   columns:
     index: "#"
     item: "物品"
@@ -59,6 +60,11 @@ text:
     buyer: "買方"
     seller: "賣方"
     goods: "物品"
+    reason: "原因"
+  suspicious:
+    quick: "上架 {time} 後成交"
+    repeat: "同一對買賣 {count} 次低價成交"
+    separator: "、"
   fields:
     id: "明細編號"
     time: "交易時間"

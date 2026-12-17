@@ -25,6 +25,9 @@ AetherMart 是一個 Paper 伺服器用的綜合商店插件：系統商店與�
   - **領取箱**：買到、得標、退回的物品一律進領取箱，不會掉在地上；收入與退款直接存入對應貨幣帳戶，只有入帳失敗才放進領取箱。
   - **領取不會重複**：領取時先從資料庫移除（或扣減）這筆紀錄，成功後才發放；背包只放得下一部分時只領那部分，其餘留在領取箱；發放時背包已滿、入帳失敗或玩家離線，沒發出去的會重新放回領取箱。「全部領取」一筆完成才領下一筆。關服或重載時，已從資料庫移除但還沒發出去的領取會先寫回領取箱。
   - **禁止販售**：管理員在介面中點物品加入，比對完整 NBT，連潛影盒、束口袋裡的物品也會檢查。
+  - **依標籤禁止上架**（1.9.0）：`auction.yml` 的 `banned-tags` 只看物品標籤（例如 `vaultbank:kind`），序號、批號不影響判斷；預設禁止 VaultBank 的硬幣、鈔票、支票、兌換券上架。潛影盒、束口袋裡的也會擋，束口袋包太多層直接禁止。
+  - **防止用拍賣轉移物品**（1.9.0）：一口價上架後 `buy-delay`（預設 5 分鐘）才開始販售，這段時間大家都看得到，低價掛單容易被別人搶走。
+  - **可疑交易標記**（1.9.0）：低價且上架後很快成交、或同一對買賣重複低價成交，會列在每日彙整 PDF 的「可疑交易」；不通知、不擋交易。
   - **休市與強制下架**：休市期間不能上架、購買或出價；強制下架時物品退回賣家，出價者都不會被扣款。
   - **管理員立即結算與改時間**：可跳過剩餘時間與落槌立即成交，或用 `+30m`／`-10m`／`1h` 延長、縮短、重設結束時間；賣家與出價者都會收到通知。
 - **拍賣通知（遊戲內＋Discord）**
@@ -183,6 +186,9 @@ Players only need to remember `/mart`; everything else happens in the menus. Bed
   - **Claim box**: bought, won and returned items always go to the claim box and are never dropped. Income and refunds go straight into the currency account; only failed deposits wait in the claim box.
   - **No double claims**: a claim first removes (or reduces) the entry in the database and only then hands it out; if only part fits in the inventory, only that part is claimed and the rest stays in the claim box; anything that can't be delivered (full inventory, failed deposit, player left) goes back into the claim box. "Claim all" finishes one entry before starting the next. On shutdown or reload, claims already removed from the database but not yet handed out are written back to the claim box first.
   - **Banned items**: admins click items in the menu to ban them, matched on full NBT, including items inside shulker boxes and bundles.
+  - **Ban by tag** (1.9.0): `banned-tags` in `auction.yml` checks only an item's tag (for example `vaultbank:kind`), so serial or batch numbers don't matter; by default VaultBank coins, notes, cheques and vouchers can't be listed. Items inside shulker boxes and bundles are checked too, and overly nested bundles are refused.
+  - **No transfers through the auction house** (1.9.0): fixed-price listings go on sale `buy-delay` (5 minutes by default) after listing; everyone can see them in the meantime, so a cheap listing is easy for others to grab.
+  - **Suspicious trade marking** (1.9.0): a low-price sale bought soon after listing, or repeated low-price sales between the same pair, is listed under "Suspicious trades" in the daily PDF; no notice is sent and trades are not blocked.
   - **Market pause and force removal**: while paused, nobody can list, buy or bid. Force-removed items return to the seller and no bidder is charged.
 - **Discord notices (through DiscordLink's shared bot)**
   - **Personal DMs with a PDF** for purchases, wins, sales, listings, removals, expiries, outbids and penalties. Players can toggle each type in their settings (penalty notices can't be turned off).

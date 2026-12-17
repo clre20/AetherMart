@@ -249,6 +249,7 @@ public final class DailyReport {
             s.totals.add(new Receipt.Total(pdf.text("text.totals.total-tax").replace("{currency}", curName(id)), money(id, st[1].toPlainString()), null));
         }
         s.totals.add(new Receipt.Total(pdf.text("text.totals.trade-count"), pdf.text("text.values.records").replace("{count}", String.valueOf(sales)), "total"));
+        suspects(pdf, list, zone, s.suspects);
 
         StringBuilder overview = new StringBuilder();
         for (DailySummary.Stat st : s.stats) {
@@ -281,6 +282,45 @@ public final class DailyReport {
             }
             plugin.notifier().daily(empty ? null : name, vars, empty);
         });
+    }
+
+    /**
+     * 可疑交易（規則同 auction.yml anti-transfer.suspicious）：低價成交，而且上架後很快成交，
+     * 或同一對賣家→買家在這段期間重複低價成交。上架時間只看這段期間內的上架紀錄。
+     */
+    private void suspects(PdfConfig pdf, List<TradeRecord> list, ZoneId zone, List<DailySummary.Suspect> out) {
+        var m = plugin.market();
+        if (!m.suspiciousEnabled) {
+            return;
+        }
+        Map<Long, Long> listedAt = new java.util.HashMap<>();
+        List<TradeRecord> low = new ArrayList<>();
+        Map<String, Integer> pairs = new java.util.HashMap<>();
+        for (TradeRecord r : list) {
+            if (r.type() == TradeRecord.Type.LIST) {
+                listedAt.put(r.auctionId(), r.time());
+            } else if ((r.type() == TradeRecord.Type.SALE || r.type() == TradeRecord.Type.SALE_BID)
+                    && m.suspiciousLow(r.currency(), parse(r.amount()))) {
+                low.add(r);
+                pairs.merge(r.other() + ">" + r.actor(), 1, Integer::sum);
+            }
+        }
+        String sep = pdf.text("text.suspicious.separator");
+        for (TradeRecord r : low) {
+            List<String> reasons = new ArrayList<>();
+            Long at = listedAt.get(r.auctionId());
+            if (m.suspiciousQuickMs > 0 && at != null && r.time() - at <= m.suspiciousQuickMs) {
+                reasons.add(pdf.text("text.suspicious.quick").replace("{time}", plugin.auctions().elapsedText(Math.max(0, r.time() - at))));
+            }
+            int n = pairs.getOrDefault(r.other() + ">" + r.actor(), 0);
+            if (m.suspiciousRepeatCount > 0 && n >= m.suspiciousRepeatCount) {
+                reasons.add(pdf.text("text.suspicious.repeat").replace("{count}", String.valueOf(n)));
+            }
+            if (!reasons.isEmpty()) {
+                out.add(new DailySummary.Suspect(TimeUtil.format(r.time(), zone, DateTimeFormatter.ofPattern("HH:mm")),
+                        nz(r.actorName()), nz(r.otherName()), nz(r.summary()), money(r.currency(), r.amount()), String.join(sep, reasons)));
+            }
+        }
     }
 
     private DailySummary.Row row(PdfConfig pdf, TradeRecord r, ZoneId zone) {

@@ -19,6 +19,8 @@ final class PdfCanvas implements AutoCloseable {
     static final float W = PDRectangle.A4.getWidth();
     static final float H = PDRectangle.A4.getHeight();
     private static final float K = 0.5523f;
+    /** fit() 最多處理的字數（一格再寬也放不下這麼多字）。 */
+    private static final int FIT_MAX_CHARS = 300;
 
     /** 同一字重下的兩個字型（主、備援）。 */
     record FontPair(PDType0Font primary, PDType0Font secondary, PdfFonts.Face face) {
@@ -138,11 +140,58 @@ final class PdfCanvas implements AutoCloseable {
         if (width(text, isBold, size) <= max) {
             return text;
         }
-        String t = text;
+        // 物品自訂名稱可能非常長：先截到合理長度，避免下面逐字縮短時花太多時間
+        String t = text.codePointCount(0, text.length()) > FIT_MAX_CHARS
+                ? text.substring(0, text.offsetByCodePoints(0, FIT_MAX_CHARS)) : text;
         while (!t.isEmpty() && width(t + "…", isBold, size) > max) {
             t = t.substring(0, t.offsetByCodePoints(t.length(), -1));
         }
         return t + "…";
+    }
+
+    /**
+     * 依寬度換行，最多 maxLines 行，最後一行放不下的部分以「…」結尾。
+     * 優先在逗號、空白後斷行（英文單字不會從中間切開），找不到斷點才逐字切。
+     */
+    List<String> wrap(String text, boolean isBold, float size, float max, int maxLines) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            out.add("");
+            return out;
+        }
+        String rest = text;
+        while (!rest.isEmpty()) {
+            if (out.size() == maxLines - 1 || width(rest, isBold, size) <= max) {
+                out.add(fit(rest, isBold, size, max));
+                break;
+            }
+            int end = 0;
+            int comma = -1;
+            int space = -1;
+            int i = 0;
+            while (i < rest.length()) {
+                int next = rest.offsetByCodePoints(i, 1);
+                if (width(rest.substring(0, next), isBold, size) > max) {
+                    break;
+                }
+                char ch = rest.charAt(i);
+                if (ch == ',' || ch == '，' || ch == '、') {
+                    comma = next;
+                } else if (ch == ' ') {
+                    space = next;
+                }
+                end = next;
+                i = next;
+            }
+            if (end == 0) {
+                end = rest.offsetByCodePoints(0, 1);
+            }
+            // 物品清單在逗號後斷（不把「鑽石 x64」拆開），其次空白，都沒有才逐字切
+            int cut = comma > end / 3 ? comma : space > end / 2 ? space : end;
+            out.add(rest.substring(0, cut).stripTrailing());
+            rest = rest.substring(cut).stripLeading();
+        }
+        return out;
     }
 
     void text(String text, float x, float y, boolean isBold, float size, Color color) throws IOException {

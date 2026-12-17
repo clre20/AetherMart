@@ -529,6 +529,8 @@ public final class AuctionService {
         if (duration < plugin.market().durationMin || duration > plugin.market().durationMax) {
             out.add(g.reason("reason.duration-range", Vars.of("min", durationText(plugin.market().durationMin),
                     "max", durationText(plugin.market().durationMax))));
+        } else if (fixedTooShort(d.mode, duration)) {
+            out.add(g.reason("reason.fixed-too-short", Vars.of("delay", elapsedText(plugin.market().buyDelayMs))));
         }
         if (listedBy(p.getUniqueId()).size() >= listingLimit(p)) {
             out.add(g.reason("reason.listing-limit", Vars.of("limit", listingLimit(p))));
@@ -594,6 +596,10 @@ public final class AuctionService {
         long duration = d.duration <= 0 ? plugin.market().durationDefault : d.duration;
         if (duration < plugin.market().durationMin || duration > plugin.market().durationMax) {
             plugin.messages().send(p, "auction.create.duration-range");
+            return false;
+        }
+        if (fixedTooShort(d.mode, duration)) {
+            plugin.messages().send(p, "auction.create.fixed-too-short", Vars.of("delay", elapsedText(plugin.market().buyDelayMs)));
             return false;
         }
         BigDecimal raise = d.mode == Auction.Mode.BID && d.minRaise != null && d.minRaise.signum() > 0 ? c.ceil(d.minRaise) : BigDecimal.ZERO;
@@ -663,19 +669,46 @@ public final class AuctionService {
         return true;
     }
 
+    /** 物品摘要：同名物品合併數量，例如「鑽石 x320, 獄髓方塊 x1」。 */
     public String summary(Auction a) {
-        StringBuilder sb = new StringBuilder();
+        Map<String, Integer> merged = new LinkedHashMap<>();
         for (ItemStack i : a.items) {
+            merged.merge(plugin.names().name(i), i.getAmount(), Integer::sum);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : merged.entrySet()) {
             if (!sb.isEmpty()) {
                 sb.append(", ");
             }
-            sb.append(plugin.names().name(i)).append(" x").append(i.getAmount());
+            sb.append(e.getKey()).append(" x").append(e.getValue());
             if (sb.length() > 200) {
                 sb.append("…");
                 break;
             }
         }
         return sb.toString();
+    }
+
+    /** 一口價的拍賣時間不能短於開始販售前的等待時間，否則到期前都買不到。 */
+    private boolean fixedTooShort(Auction.Mode mode, long duration) {
+        long delay = plugin.market().buyDelayMs;
+        return mode == Auction.Mode.FIXED && delay > 0 && duration <= delay;
+    }
+
+    /** 一口價還要等多久才能買（auction.yml anti-transfer.buy-delay）；0 = 可以買。 */
+    public long buyDelayLeft(Auction a, long now) {
+        long delay = plugin.market().buyDelayMs;
+        if (delay <= 0 || a.mode != Auction.Mode.FIXED) {
+            return 0;
+        }
+        return Math.max(0, a.created + delay - now);
+    }
+
+    /** 經過或剩餘時間文字，例如「1分 30秒」。 */
+    public String elapsedText(long ms) {
+        var m = plugin.messages();
+        return TimeUtil.formatDuration(ms, m.plain("time.day", Map.of()), m.plain("time.hour", Map.of()),
+                m.plain("time.minute", Map.of()), m.plain("time.second", Map.of()));
     }
 
     // ---------------- 一口價購買 ----------------
@@ -700,6 +733,11 @@ public final class AuctionService {
         }
         if (a.seller.equals(p.getUniqueId())) {
             plugin.messages().send(p, "auction.own");
+            return false;
+        }
+        long wait = buyDelayLeft(a, System.currentTimeMillis());
+        if (wait > 0) {
+            plugin.messages().send(p, "auction.buy-delay", Vars.of("time", elapsedText(wait)));
             return false;
         }
         Currency c = plugin.currencies().get(a.currency);

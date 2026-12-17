@@ -14,6 +14,29 @@ min-price:
   money: 1
   special: 1
 
+# 依物品標籤禁止上架：物品本身或潛影盒、束口袋裡的物品帶有這些標籤就不能上架
+# 格式「命名空間:鍵」= 有這個標籤就擋；「命名空間:鍵=值」= 標籤是這個值才擋
+# 只看標籤，序號、批號、簽章等其他資料不影響判斷
+# vaultbank:kind = VaultBank 的硬幣、鈔票、支票、兌換券（值分別是 money、cheque、voucher）
+banned-tags:
+  - "vaultbank:kind"
+
+# 防止把拍賣場當成轉移物品的管道
+anti-transfer:
+  # 一口價上架後多久才開始販售；這段時間大家都看得到這筆拍賣，低價掛單容易被別人搶走
+  # 格式 30s、5m、1h；0 = 上架後立刻可以買
+  buy-delay: 5m
+  suspicious:
+    # 可疑交易：只在每日彙整 PDF 加一段「可疑交易」，不通知、不擋交易
+    # 條件：成交價不超過 low-price，而且「上架後 quick-buy 內就成交」或「同一對賣家→買家在當期低價成交達 repeat-count 次」
+    enabled: true
+    # 低價門檻；鍵是幣別 ID，沒列的幣別不檢查
+    low-price:
+      money: 100
+    quick-buy: 10m
+    # 0 = 不檢查重複
+    repeat-count: 2
+
 # 拍賣時間範圍（一口價與競標共用）；格式 30m、12h、2d、1d12h
 duration:
   min: 5m
